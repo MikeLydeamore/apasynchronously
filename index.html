@@ -25,6 +25,7 @@ button.b{font:400 20px/1 var(--px);background:var(--card);padding:8px 11px 9px;m
 button.b:hover{background:var(--well)}
 button.go{background:var(--go);color:var(--dark);box-shadow:0 -3px var(--edge),0 3px var(--edge),-3px 0 var(--edge),3px 0 var(--edge),inset 0 -3px var(--golo),inset 0 3px var(--gohi)}
 button.go:hover{background:var(--gohi)}
+button.bk{font-size:17px;padding:4px 8px 5px;margin:6px 3px 3px}button.b:disabled{opacity:.6;cursor:default}
 button.b:active{transform:translateY(2px)}
 input:not([type=checkbox]),select{background:var(--well);border:0;border-radius:0;padding:8px 10px}
 input::placeholder{color:var(--dim);opacity:1}
@@ -91,7 +92,7 @@ const rng=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t^=t+Math.imul(
 const ago=t=>{const m=Math.max(0,Date.now()-t)/6e4,f=(n,u)=>new Intl.RelativeTimeFormat('en',{numeric:'always'}).format(-Math.floor(n),u);
   return m<1?'just now':m<60?f(m,'minute'):m<1440?f(m/60,'hour'):m<43200?f(m/1440,'day'):m<525600?f(m/43200,'month'):f(m/525600,'year')};
 // Keeps the times right while the window stays open, without asking any server.
-setInterval(()=>{for(const e of document.querySelectorAll('[data-active]'))e.textContent='Active '+ago(e.dataset.active)},6e4);
+setInterval(()=>{for(const e of document.querySelectorAll('[data-active]'))e.textContent=e.dataset.what+' '+ago(e.dataset.active)},6e4);
 // The six Archipelago colours.
 const COLOURS=['#e8909b','#8bd48b','#d9a5d2','#f0e07e','#9aa5ee','#efb48c'];const colour=t=>COLOURS[hash(t)%6];
 // Each game gets its own creature, always the same one, so its slots are easy to spot.
@@ -177,13 +178,18 @@ function row(a,s,showServer){
   const checks=el('div');
   if(s.total){const fill=el('i');fill.style.width=Math.min(100,s.checks/s.total*100)+'%';const m=el('div',{className:'meter'},fill);m.setAttribute('aria-hidden','true');
     checks.append(m,el('div',{className:'small',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')}))}
-  const active=Date.parse(s.lastActivity);
-  if(active){const e=el('div',{className:'small',textContent:'Active '+ago(active),title:'Last activity '+new Date(active).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', as of your last update from CheeseTracker'});e.dataset.active=active;checks.append(e)}
+  const activity=Date.parse(s.lastActivity)||0,checked=s.stillBK&&Date.parse(s.lastChecked)||0,active=Math.max(activity,checked),bk=checked>activity;
+  if(active){const e=el('div',{className:'small',textContent:(bk?'Still BK ':'Active ')+ago(active),title:(bk?'Still BK pressed ':'Last activity ')+new Date(active).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', as of your last update from CheeseTracker'});e.dataset.active=active;e.dataset.what=bk?'Still BK':'Active';checks.append(e)}
+  if(s.stillBK&&!s.done)checks.append(el('button',{className:'b bk',textContent:'Still BK',aria:'Still BK: '+s.name,title:'Tell CheeseTracker you have checked and '+s.name+' is still BK',onclick:e=>stillBK(s,e.currentTarget)}));
   return el('div',{className:'slot'+(s.done?' done':'')},sprite(s.game),
     el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small',textContent:[s.game,s.player?'P'+s.player:'',showServer?s.server:''].filter(Boolean).join(' · ')})),
     checks,el('input',{className:'note',value:s.notes,title:s.notes,placeholder:'Add notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),
     el('div',{className:'acts'},el('button',{className:'b',textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'b go',textContent:'Launch game',onclick:()=>launch(s)}),
       el('button',{className:'b',textContent:'More',aria:'More for '+s.name,onclick:e=>menu(e.currentTarget,more())})))}
+async function stillBK(s,button){
+  button.disabled=true;say('Telling CheeseTracker '+s.name+' is still BK…',false,true);
+  if(await api({do:'stillBK',id:s.key}))say(s.name+' is marked still BK on CheeseTracker.');
+  else{button.disabled=false;api()}}
 async function launch(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}

@@ -480,3 +480,71 @@ func TestThemeIsInThePage(t *testing.T) {
 		}
 	}
 }
+
+func TestStillBK(t *testing.T) {
+	a := newApp(t)
+	game := map[string]any{"id": 77, "position": 4, "name": "InsaneFR", "game": "Pokemon FireRed", "checks_done": 5, "checks_total": 9,
+		"completion_status": "incomplete", "progression_status": "bk", "availability_status": "claimed", "discord_ping": "liberally",
+		"notes": "old", "claimed_by_ct_user_id": 12, "effective_discord_username": "insaneau", "last_checked": "2026-12-16T11:18:19.382Z"}
+	var puts []map[string]any
+	var ifOwner string
+	code := http.StatusOK
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/tracker/"+room2, func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"title": "Birthday", "games": []any{
+			map[string]any{"id": 76, "position": 3, "name": "NotMine", "progression_status": "bk", "effective_discord_username": "other"}, game}})
+	})
+	mux.HandleFunc("PUT /api/tracker/"+room2+"/game/77", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		puts, ifOwner = append(puts, body), r.Header.Get("X-If-Owner-Is")
+		w.WriteHeader(code)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	a.cheese = srv.URL
+	if err := a.apply(action{Do: "cheese", Value: room2, Name: "InsaneAU"}); err != nil {
+		t.Fatal(err)
+	}
+	key := "ct-" + room2 + "/P4"
+	view := func() slotView { return find(a.state(), "mw:ct-"+room2).Slots[0] }
+	if !view().StillBK {
+		t.Fatal("a BK slot should offer Still BK")
+	}
+
+	// Changes made on the website since the import are kept.
+	game["notes"], game["progression_status"] = "nëw", "soft_bk"
+	start := time.Now().Add(-time.Second)
+	if err := a.stillBK(key); err != nil {
+		t.Fatal(err)
+	}
+	b := puts[0]
+	if b["notes"] != "nëw" || b["progression_status"] != "soft_bk" || b["discord_ping"] != "liberally" || b["availability_status"] != "claimed" ||
+		b["completion_status"] != "incomplete" || b["claimed_by_ct_user_id"] != 12.0 || ifOwner != `{"claimed_by_ct_user_id":12}` {
+		t.Fatalf("sent %+v, owner %s", b, ifOwner)
+	}
+	if at, err := time.Parse(time.RFC3339, view().Checked); err != nil || at.Before(start) || b["last_checked"] != view().Checked {
+		t.Fatalf("checked %q, sent %v", view().Checked, b["last_checked"])
+	}
+
+	// A refused update isn't shown as done.
+	before := view().Checked
+	code = http.StatusPreconditionFailed
+	if a.stillBK(key) == nil || view().Checked != before {
+		t.Fatal("a refused update was treated as saved")
+	}
+
+	// Nothing is sent for a slot someone else has taken, or one that isn't BK now.
+	puts, code = nil, http.StatusOK
+	game["effective_discord_username"] = "other"
+	if a.stillBK(key) == nil {
+		t.Fatal("updated someone else's slot")
+	}
+	game["effective_discord_username"], game["progression_status"] = "insaneau", "unblocked"
+	if a.stillBK(key) == nil || view().StillBK || len(puts) != 0 {
+		t.Fatalf("a slot that isn't BK was updated: %+v", puts)
+	}
+	if got := asciiJSON([]byte(`"é😀"`)); got != `"\u00e9\ud83d\ude00"` {
+		t.Fatal(got)
+	}
+}

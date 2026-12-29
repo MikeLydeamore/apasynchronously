@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 const cheeseURL = "https://cheesetrackers.theincrediblewheelofchee.se"
@@ -36,6 +39,10 @@ type ImportedSlot struct {
 	Total  int    `json:"checksTotal"`
 	Status string `json:"status"`
 	Active string `json:"lastActivity,omitempty"` // RFC 3339, or empty if the slot has never been active
+
+	Progress string `json:"progress,omitempty"`    // such as "unknown", "bk" or "soft_bk"
+	Checked  string `json:"lastChecked,omitempty"` // when Still BK was last pressed, RFC 3339
+	Owner    string `json:"owner,omitempty"`       // the Discord name on the claim
 }
 
 type cheeseTracker struct {
@@ -53,6 +60,8 @@ type cheeseTracker struct {
 		Active    string `json:"last_activity"`
 		Claimed   string `json:"effective_discord_username"`
 		ClaimedBy string `json:"discord_username"`
+		Progress  string `json:"progression_status"`
+		Checked   string `json:"last_checked"`
 	} `json:"games"`
 }
 
@@ -98,7 +107,8 @@ func (a *App) importCheese(link, user string) error {
 	for _, g := range t.Games {
 		if strings.EqualFold(g.Claimed, user) || strings.EqualFold(g.ClaimedBy, user) {
 			slots[mw+"/P"+strconv.Itoa(g.Position)] = &ImportedSlot{Async: id, Player: g.Position,
-				Name: g.Name, Game: g.Game, Done: g.Done, Total: g.Total, Status: g.Status, Active: g.Active}
+				Name: g.Name, Game: g.Game, Done: g.Done, Total: g.Total, Status: g.Status, Active: g.Active,
+				Progress: g.Progress, Checked: g.Checked, Owner: cmp.Or(g.Claimed, g.ClaimedBy)}
 		}
 	}
 	if len(slots) == 0 {
@@ -127,6 +137,127 @@ func (a *App) importCheese(link, user string) error {
 	}
 	a.data.Settings.Discord = user
 	return nil
+}
+
+// canStillBK follows CheeseTracker, which offers Still BK on a BK slot until it is done or forfeited.
+func (i *ImportedSlot) canStillBK() bool {
+	return (i.Progress == "bk" || i.Progress == "soft_bk") && i.Status != "done" && i.Status != "released"
+}
+
+// stillBK presses Still BK on CheeseTracker for the slot with this key.
+func (a *App) stillBK(key string) error {
+	a.mu.Lock()
+	var slot ImportedSlot
+	tracker := ""
+	if i := a.data.Imported[key]; i != nil {
+		slot = *i
+		if as := a.data.Asyncs[i.Async]; as != nil {
+			tracker = as.Tracker
+		}
+	}
+	a.mu.Unlock()
+	if tracker == "" {
+		return errors.New("That slot isn't from CheeseTracker.")
+	}
+
+	// An update replaces everything the user can set on the slot, so start from its current values.
+	var t struct {
+		Games []map[string]json.RawMessage `json:"games"`
+	}
+	if err := a.getJSON(a.cheese+"/api/tracker/"+tracker, &t); err != nil {
+		return fmt.Errorf("Couldn't read CheeseTracker: %w", err)
+	}
+	var game map[string]json.RawMessage
+	var now struct {
+		ID        int    `json:"id"`
+		Status    string `json:"completion_status"`
+		Progress  string `json:"progression_status"`
+		Checked   string `json:"last_checked"`
+		Claimed   string `json:"effective_discord_username"`
+		ClaimedBy string `json:"discord_username"`
+	}
+	for _, g := range t.Games {
+		if string(g["position"]) == strconv.Itoa(slot.Player) {
+			game = g
+		}
+	}
+	if b, err := json.Marshal(game); err != nil || game == nil || json.Unmarshal(b, &now) != nil {
+		return fmt.Errorf("CheeseTracker no longer lists %s.", slot.Name)
+	}
+	if !strings.EqualFold(cmp.Or(now.Claimed, now.ClaimedBy), slot.Owner) {
+		return fmt.Errorf("%s is no longer claimed by %q on CheeseTracker.", slot.Name, slot.Owner)
+	}
+	slot.Status, slot.Progress, slot.Checked = now.Status, now.Progress, now.Checked
+	if !slot.canStillBK() {
+		if err := a.keepBK(key, slot); err != nil {
+			return err
+		}
+		return fmt.Errorf("%s isn't marked BK on CheeseTracker any more.", slot.Name)
+	}
+
+	owner, update := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+	for _, k := range []string{"claimed_by_ct_user_id", "discord_username"} {
+		if v, ok := game[k]; ok {
+			owner[k], update[k] = v, v
+		}
+	}
+	for _, k := range []string{"discord_ping", "availability_status", "completion_status", "progression_status", "notes"} {
+		update[k] = game[k]
+	}
+	slot.Checked = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	update["last_checked"], _ = json.Marshal(slot.Checked)
+	body, err := json.Marshal(update)
+	if err != nil {
+		return err
+	}
+	ifOwner, err := json.Marshal(owner)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/api/tracker/%s/game/%d", a.cheese, tracker, now.ID), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "APAsynchronously")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-If-Owner-Is", asciiJSON(ifOwner)) // CheeseTracker refuses if the claim changed since the read
+	r, err := a.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("Couldn't update CheeseTracker: %w", err)
+	}
+	defer r.Body.Close()
+	switch r.StatusCode {
+	case http.StatusOK:
+		return a.keepBK(key, slot)
+	case http.StatusPreconditionFailed:
+		return fmt.Errorf("The claim on %s just changed on CheeseTracker, so nothing was updated.", slot.Name)
+	}
+	return fmt.Errorf("Couldn't update CheeseTracker: it answered %s", r.Status)
+}
+
+// keepBK saves the parts of a slot that stillBK learns, unless an import removed the slot meanwhile.
+func (a *App) keepBK(key string, s ImportedSlot) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	i := a.data.Imported[key]
+	if i == nil {
+		return nil
+	}
+	i.Status, i.Progress, i.Checked = s.Status, s.Progress, s.Checked
+	return a.data.save(a.dataPath)
+}
+
+// asciiJSON escapes JSON for use in a header, which can't carry other characters.
+func asciiJSON(b []byte) string {
+	var out strings.Builder
+	for _, u := range utf16.Encode([]rune(string(b))) {
+		if u < 0x80 {
+			out.WriteByte(byte(u))
+		} else {
+			fmt.Fprintf(&out, `\u%04x`, u)
+		}
+	}
+	return out.String()
 }
 
 // fetchPatch downloads a slot's patch from its Archipelago room into the output folder.

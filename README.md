@@ -9,6 +9,7 @@ One place to organise and start your [Archipelago](https://archipelago.gg) async
 - Adds the slots you've claimed from a [CheeseTracker](https://cheesetrackers.theincrediblewheelofchee.se) link, with checks and the current port.
 - Downloads a slot's patch from the room if the room offers one.
 - Keeps your own async names, notes and done marks.
+- Has a day and a night look. It matches Windows until you choose one with the button at the top or in Settings.
 
 ## Adding slots
 
@@ -35,3 +36,5 @@ Needs [Go](https://go.dev) 1.22 or newer.
 go test ./...
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w" -o APAsynchronously.exe .
 ```
+
+The lettering is [Jersey 15](https://github.com/scfried/soft-type-jersey), used under the licence in `font/OFL.txt`.

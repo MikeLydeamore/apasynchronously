@@ -5,6 +5,7 @@ One place to organise and start your [Archipelago](https://archipelago.gg) async
 - Groups slots by async, so slots with the same name in different asyncs never get mixed up.
 - **Launch game** opens the slot's patch, the same as "Open Patch" in the Archipelago Launcher.
 - **Launch tracker** opens [PopTracker](https://poptracker.github.io) with the right pack, connected to the slot, without starting the game. You choose the pack once per game.
+- Copies a room's address when you click it, ready to paste into a game client.
 - Wakes the room if it is asleep, and updates the patch if the room has a new port.
 - Adds the slots you've claimed from a [CheeseTracker](https://cheesetrackers.theincrediblewheelofchee.se) link, with checks, last activity and the current port.
 - Marks a slot BK or not BK on CheeseTracker from its **More** menu, and presses **Still BK** there while it is BK. No API key needed.

@@ -51,6 +51,8 @@ section{background:var(--card);margin-bottom:28px}
 .slot svg{display:block;width:40px;height:40px}
 .name{font:400 22px/1.1 var(--px);overflow-wrap:anywhere;display:block}
 .small{color:var(--dim);font-size:13.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.copy{border:0;padding:0;background:none;color:inherit;font:inherit;text-align:start;overflow-wrap:anywhere;user-select:text;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.copy:hover{text-decoration-style:solid}.slot .copy:hover{color:var(--ink)}
 .meter{height:9px;background:var(--well);margin-bottom:4px}
 .meter i{display:block;height:100%;min-width:3px;background:repeating-linear-gradient(90deg,var(--fill) 0 6px,transparent 6px 8px)}
 .slot .note{width:100%;background:transparent;padding:6px 8px;font-size:14px}.slot .note:hover,.slot .note:focus{background:var(--well)}
@@ -135,6 +137,8 @@ async function api(body){
   catch(e){say('APAsynchronously has stopped. Close this window and start it again.',true);return false}
   if(!r.ok){if(j.needApp||j.needSetup||j.needServer)return j;say(j.error||'Something went wrong.',true);return false}
   if(body)say('');
+  // Redrawing unchanged slots would lose the click that brought the window back into focus.
+  else if(JSON.stringify(j)===JSON.stringify(S))return true;
   S=j;draw();return true}
 const asyncName=a=>a.name||(a.id==='unsorted'?'Unsorted':'Unnamed async '+a.id.slice(3,11));
 // Asyncs share out the colours, so the first six never match.
@@ -163,11 +167,13 @@ function card(a,slots){
   if(items.length)top.append(el('button',{className:'b',textContent:'Options',aria:'Options for '+asyncName(a),onclick:e=>menu(e.currentTarget,items)}));
   const left=a.slots.filter(s=>!s.done).length,servers=new Set(a.slots.map(s=>s.server)),shared=servers.size===1&&a.slots.length>1?a.slots[0].server:'';
   const sub=el('div',{className:'sub'},el('span',{textContent:a.slots.length+(a.slots.length===1?' slot':' slots')+(left<a.slots.length?', '+left+' to finish':'')}));
-  if(shared)sub.append(el('span',{textContent:shared}));
+  if(shared)sub.append(address(shared));
   if(loose)sub.append(el('span',{textContent:"These filenames don't say which multiworld they belong to. Use More, then Move, to put them in an async."}));
   else sub.append(edit('asyncNotes',{value:a.notes,placeholder:'Add notes',aria:'Async notes'}));
   if(a.suggest){const to=S.asyncs.find(b=>b.id===a.suggest);if(to)sub.append(el('span',{textContent:'These look like your slots in '+asyncName(to)+'.'}),el('button',{className:'b',textContent:'Yes, same async',onclick:()=>api({do:'asyncSame',id:a.id,async:to.id})}))}
   top.append(sub);return el('section',{className:'box'},top,...slots.map(s=>row(a,s,!shared)))}
+const address=server=>el('button',{className:'copy',textContent:server,title:'Click to copy',aria:'Copy '+server,onclick:async()=>{
+  try{await navigator.clipboard.writeText(server);say('Copied '+server+'.')}catch(e){say("Couldn't copy the address. Select it and press Ctrl+C instead.",true)}}});
 function row(a,s,showServer){
   const others=S.asyncs.filter(b=>b.id!==a.id&&b.id!=='unsorted').map(b=>[b.id,asyncName(b)]);
   const more=()=>[[s.done?'Mark not done':'Mark done',()=>api({do:'slotDone',id:s.key,on:!s.done})],
@@ -183,7 +189,7 @@ function row(a,s,showServer){
   if(active){const e=el('div',{className:'small',textContent:(bk?'Still BK ':'Active ')+ago(active),title:(bk?'Still BK pressed ':'Last activity ')+new Date(active).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', as of your last update from CheeseTracker'});e.dataset.active=active;e.dataset.what=bk?'Still BK':'Active';checks.append(e)}
   if(s.stillBK&&!s.done)checks.append(el('button',{className:'b bk',textContent:'Still BK',aria:'Still BK: '+s.name,title:'Tell CheeseTracker you have checked and '+s.name+' is still BK',onclick:e=>markBK(s,'',e.currentTarget)}));
   return el('div',{className:'slot'+(s.done?' done':'')},sprite(s.game),
-    el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small',textContent:[s.game,s.player?'P'+s.player:'',showServer?s.server:''].filter(Boolean).join(' · ')})),
+    el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small'},[s.game,s.player?'P'+s.player:''].filter(Boolean).join(' · '),...(showServer&&s.server?[' · ',address(s.server)]:[]))),
     checks,el('input',{className:'note',value:s.notes,title:s.notes,placeholder:'Add notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),
     el('div',{className:'acts'},el('button',{className:'b',textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'b go',textContent:'Launch game',onclick:()=>launch(s)}),
       el('button',{className:'b',textContent:'More',aria:'More for '+s.name,onclick:e=>menu(e.currentTarget,more())})))}

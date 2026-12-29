@@ -610,3 +610,50 @@ func TestClientOpensBesideGame(t *testing.T) {
 		t.Fatal("opened the game without its client", opened)
 	}
 }
+
+func TestAutopelagoOpensEachSlot(t *testing.T) {
+	a := newApp(t)
+	var opened string
+	a.openApp = func(s string) error { opened = s; return nil }
+	add := func(async, name, server string) string {
+		a.apply(action{Do: "asyncNew", Name: async})
+		for _, g := range a.state().Asyncs {
+			if g.Name != async {
+				continue
+			}
+			if server != "" {
+				a.apply(action{Do: "asyncServer", ID: g.ID, Value: server})
+			}
+			a.apply(action{Do: "slotNew", Async: g.ID, Name: name, Game: "Autopelago"})
+			return find(a.state(), g.ID).Slots[0].Key
+		}
+		t.Fatal("no async")
+		return ""
+	}
+	one, two := add("One", "InsaneRat", "archipelago.gg:1111"), add("Two", "Rat & Co+#1 é", "example.com:2222")
+	check := func(key, want string) {
+		t.Helper()
+		opened = ""
+		if err := a.launch(key); err != nil || opened != want {
+			t.Fatalf("opened %q, %v\nwant   %q", opened, err, want)
+		}
+	}
+	check(one, "https://autopelago.app/#/game?h=archipelago.gg&p=1111&s=InsaneRat")
+	check(two, "https://autopelago.app/#/game?h=example.com&p=2222&s=Rat%20%26%20Co%2B%231%20%C3%A9")
+
+	// The plain link that had to be entered before this was automatic.
+	a.apply(action{Do: "gameApp", Game: "Autopelago", Value: "https://autopelago.app"})
+	check(one, "https://autopelago.app#/game?h=archipelago.gg&p=1111&s=InsaneRat")
+
+	// A link copied from Autopelago keeps its page and settings, but not its slot.
+	a.apply(action{Do: "gameApp", Game: "Autopelago", Value: "https://autopelago.app/#/?h=old.example&p=9&s=Old&t=5&C=%23ff0000"})
+	check(one, "https://autopelago.app/#/?C=%23ff0000&h=archipelago.gg&p=1111&s=InsaneRat&t=5")
+
+	a.apply(action{Do: "gameApp", Game: "Autopelago", Value: `C:\Games\rat.lnk`})
+	check(one, `C:\Games\rat.lnk`)
+
+	a.apply(action{Do: "gameApp", Game: "Autopelago"})
+	if _, ok := a.launch(add("Three", "InsaneRat", "")).(needServer); !ok {
+		t.Fatal("didn't ask for the server")
+	}
+}

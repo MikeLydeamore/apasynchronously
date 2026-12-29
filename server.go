@@ -293,6 +293,7 @@ type action struct {
 	Client     *string `json:"client"`
 	Pack       string  `json:"pack"`
 	Variant    string  `json:"variant"`
+	Version    string  `json:"version"`
 	PopTracker *string `json:"popTracker"`
 	OutputDir  string  `json:"outputDir"`
 	Launcher   string  `json:"launcher"`
@@ -394,7 +395,7 @@ func (a *App) apply(q action) error {
 			return err
 		}
 	case "gameTracker":
-		a.data.Settings.Trackers[q.Game] = &GameTracker{Pack: q.Pack, Variant: q.Variant, Target: cleanPath(q.Value)}
+		a.data.Settings.Trackers[q.Game] = &GameTracker{Pack: q.Pack, Variant: q.Variant, Version: q.Version, Target: cleanPath(q.Value)}
 	default:
 		return fmt.Errorf("unknown action %q", q.Do)
 	}

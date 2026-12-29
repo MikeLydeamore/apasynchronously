@@ -231,11 +231,12 @@ async function tracker(s){
 async function setup(game,then,skip){
   if(!S.settings.popTracker&&!skip)return ask('Where is PopTracker?',[{key:'value',label:'PopTracker program or folder',placeholder:'C:\\PopTracker\\poptracker.exe',help:'Use version 0.35.4 or newer, which can connect by itself. Leave this empty if you use another tracker for '+game+'.'}],'Next',async v=>{if(!v.value.trim())setup(game,then,true);else if(await api({do:'popTracker',value:v.value}))setup(game,then)});
   let j;try{j=await(await fetch('/packs?game='+encodeURIComponent(game),{headers:{'X-Token':token}})).json()}catch(e){return say("Couldn't read your PopTracker packs.",true)}
-  const cur=S.settings.trackers[game]||{},id=p=>JSON.stringify([p.pack,p.variant]),none=JSON.stringify(['','']);
+  const cur=S.settings.trackers[game]||{},id=p=>JSON.stringify([p.pack,p.variant,p.version||'']),none=id({pack:'',variant:''});
+  const same=j.packs.filter(p=>p.pack===cur.pack&&p.variant===cur.variant),now=same.find(p=>id(p)===id(cur))||same[0];
   const options=j.packs.map(p=>[id(p),p.label]);options.splice(j.likely,0,[none,j.packs.length?'No pack chosen':'No packs found']);
-  const fields=[{key:'pack',label:'PopTracker pack',options,value:cur.pack?id(cur):undefined,help:'Used for every '+game+' slot. Missing one? Install it in PopTracker, then open this again.'},
+  const fields=[{key:'pack',label:'PopTracker pack',options,value:now?id(now):undefined,help:'Used for every '+game+' slot. '+(j.packs.some(p=>p.version)?'Choose one marked older to stay on that version. The others move to new versions as you install them. ':'')+'Missing one? Install it in PopTracker, then open this again.'},
     {key:'value',label:'Or a different tracker (program, shortcut or web page)',value:cur.target,help:'If you fill this in, it opens instead of PopTracker.'}];
-  ask('How do you track '+game+'?',fields,'Save',async v=>{const[pack,variant]=JSON.parse(v.pack),b={do:'gameTracker',game,pack,variant,value:v.value};
+  ask('How do you track '+game+'?',fields,'Save',async v=>{const[pack,variant,version]=JSON.parse(v.pack),b={do:'gameTracker',game,pack,variant,version,value:v.value};
     if(!pack&&!v.value.trim()&&then)return say('Choose a pack or another tracker first.',true);
     if(await api(b)&&then)tracker(then)})}
 function ask(title,fields,ok,done){

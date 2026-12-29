@@ -374,6 +374,8 @@ func (a *App) apply(q action) error {
 	case "gameApp":
 		if t := cleanPath(q.Value); t != "" {
 			a.data.Settings.GameApps[q.Game] = t
+		} else if q.Client != nil && cleanPath(*q.Client) != "" {
+			a.data.Settings.GameApps[q.Game] = ""
 		} else {
 			delete(a.data.Settings.GameApps, q.Game)
 		}
@@ -510,12 +512,12 @@ func (a *App) handler() http.Handler {
 			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
-		text, err := a.connectText(r.URL.Query().Get("id"))
+		text, auto, err := a.connectText(r.URL.Query().Get("id"))
 		if err != nil {
 			reply(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
-		reply(w, 200, map[string]string{"text": text})
+		reply(w, 200, map[string]any{"text": text, "auto": auto})
 	})
 	// A patch dropped onto the window.
 	mux.HandleFunc("/patch", func(w http.ResponseWriter, r *http.Request) {

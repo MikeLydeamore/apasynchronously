@@ -638,7 +638,7 @@ func TestClientOpensBesideGame(t *testing.T) {
 	}
 	check("mods.exe")
 
-	if text, err := a.connectText("manual:kh"); err != nil || text != "Insane%20KH@archipelago.gg:12345" {
+	if text, _, err := a.connectText("manual:kh"); err != nil || text != "Insane%20KH@archipelago.gg:12345" {
 		t.Fatal(text, err)
 	}
 
@@ -696,5 +696,35 @@ func TestAutopelagoOpensEachSlot(t *testing.T) {
 	a.apply(action{Do: "gameApp", Game: "Autopelago"})
 	if _, ok := a.launch(add("Three", "InsaneRat", "")).(needServer); !ok {
 		t.Fatal("didn't ask for the server")
+	}
+}
+
+func TestClientOnlyGame(t *testing.T) {
+	a := newApp(t)
+	var ran string
+	a.openApp = func(s string) error { t.Fatal("opened", s); return nil }
+	a.run = func(exe string, args ...string) error { ran = strings.Join(args, "|"); return nil }
+	a.data.Asyncs["user:x"] = &Async{Name: "x", Server: "archipelago.gg:12345"}
+	a.data.Manual["manual:sc"] = &ManualSlot{Async: "user:x", Name: "Insane SC", Game: "Starcraft 2"}
+	a.data.Manual["manual:kh"] = &ManualSlot{Async: "user:x", Name: "KH", Game: "Kingdom Hearts 2"}
+	if err := a.launch("manual:sc"); err != nil || ran != "Starcraft 2 Client|archipelago://Insane%20SC@archipelago.gg:12345" {
+		t.Fatal(ran, err)
+	}
+	if _, auto, err := a.connectText("manual:sc"); err != nil || !auto {
+		t.Fatal("the client was given the address already", err)
+	}
+
+	// A client that is only filled in for the user doesn't replace choosing the game's program.
+	if _, ok := a.launch("manual:kh").(needApp); !ok {
+		t.Fatal("should ask for the program")
+	}
+	client := "KH2 Client"
+	a.apply(action{Do: "gameApp", Game: "Kingdom Hearts 2", Client: &client})
+	var err error
+	if a.data, err = loadData(a.dataPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.launch("manual:kh"); err != nil || ran != "KH2 Client" {
+		t.Fatal(ran, err)
 	}
 }

@@ -192,7 +192,7 @@ function row(a,s,showServer){
     s.canMark&&(s.stillBK?['Mark not BK',()=>markBK(s,'unblocked')]:!s.done&&['Mark BK',()=>markBK(s,'bk')]),
     others.length&&['Move to another async',()=>ask('Move '+s.name,[{key:'async',label:'Async',options:others}],'Move',v=>api({do:'slotMove',id:s.key,async:v.async}))],
     S.settings.trackers[s.game]&&['Change tracker',()=>setup(s.game)],
-    s.byApp&&(S.settings.gameApps[s.game]||s.game==='Autopelago')&&['Change game',()=>startWith(s.game)],
+    s.byApp&&(s.game in S.settings.gameApps||s.game==='Autopelago')&&['Change game',()=>startWith(s.game)],
     s.manual&&['Remove',()=>api({do:'slotRemove',id:s.key})]];
   const checks=el('div');
   if(s.total){const fill=el('i');fill.style.width=Math.min(100,s.checks/s.total*100)+'%';const m=el('div',{className:'meter'},fill);m.setAttribute('aria-hidden','true');
@@ -216,12 +216,13 @@ async function launch(s){
   if(r.needApp){say('');return startWith(r.needApp,s)}
   if(r.needServer)return askServer(r.needServer,()=>launch(s));
   if(!r)return;
-  const client=s.byApp&&S.settings.gameApps[s.game]&&S.settings.gameClients[s.game];
+  const client=s.byApp&&s.game in S.settings.gameApps&&S.settings.gameClients[s.game];
   if(!client)return say('Starting '+s.game+' for '+s.name+'.');
-  const label=/[\\/]/.test(client)?'the client':client;
-  say('Starting '+s.game+' and '+label+' for '+s.name+'. Finding the room, which can take about 20 seconds…',false,true);
-  let text;try{text=(await(await fetch('/connect?id='+encodeURIComponent(s.key),{headers:{'X-Token':token}})).json()).text}catch(e){}
-  if(!text)return say('Starting '+s.game+' and '+label+' for '+s.name+". The room's address isn't known, so enter it in the client yourself.",false,true);
+  const label=/[\\/]/.test(client)?'the client':client,what=S.settings.gameApps[s.game]?s.game+' and '+label:label;
+  say('Starting '+what+' for '+s.name+'. Finding the room, which can take about 20 seconds…',false,true);
+  let text,auto;try{({text,auto}=await(await fetch('/connect?id='+encodeURIComponent(s.key),{headers:{'X-Token':token}})).json())}catch(e){}
+  if(auto)return say('Starting '+what+' for '+s.name+'. It connects by itself.');
+  if(!text)return say('Starting '+what+' for '+s.name+". The room's address isn't known, so enter it in the client yourself.",false,true);
   say('To connect '+label+', paste this into its server box: '+text+' ',false,true);
   $('msg').firstElementChild.append(el('button',{className:'b',textContent:'Copy',onclick:async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);say('Copied. Paste it into the server box in '+label+'.')}catch(e){b.textContent='Select the text and press Ctrl+C'}}}))}
 async function tracker(s){
@@ -251,7 +252,7 @@ function ask(title,fields,ok,done){
   $('dlg').showModal()}
 function startWith(game,then){
   if(game==='Autopelago')return ask('How does Autopelago start?',[{key:'value',label:'Autopelago link (optional)',value:S.settings.gameApps[game],placeholder:'https://autopelago.app',help:"Each slot's name and address are filled in for you. To use your own speed, colours and chat settings for every slot, set them in Autopelago and paste the link from its address bar here."}],'Save',v=>api({do:'gameApp',game,...v}));
-  ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'},{key:'client',label:'Archipelago client to open with it (optional)',value:S.settings.gameClients[game],placeholder:'KH2 Client',help:'Its name in the Archipelago Launcher, or a program. Leave this empty if the game connects by itself.'}],'Save',async v=>{if(await api({do:'gameApp',game,...v})&&then&&v.value.trim())launch(then)})}
+  ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one. Leave this empty if the game only needs its client.'},{key:'client',label:'Archipelago client (optional)',value:S.settings.gameClients[game],placeholder:'KH2 Client',help:'Its name in the Archipelago Launcher, or a program. Leave this empty if the game connects by itself.'}],'Save',async v=>{if(await api({do:'gameApp',game,...v})&&then&&(v.value.trim()||v.client.trim()))launch(then)})}
 $('settings').onclick=()=>ask('Settings',[{key:'theme',label:'Appearance',options:[['','Match Windows'],['light','Day'],['dark','Night']],value:root.dataset.theme},{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'},{key:'popTracker',label:'PopTracker program',value:S.settings.popTracker,help:'poptracker.exe, or the folder it is in.'}],'Save',async({theme,...v})=>{if(theme!==root.dataset.theme)await setTheme(theme);api({do:'settings',...v})});
 const addAsync=()=>ask('New async',[{key:'name',label:'Name'}],'Create',v=>api({do:'asyncNew',...v}));
 const addSlot=()=>{const o=S.asyncs.filter(a=>a.id!=='unsorted').map(a=>[a.id,asyncName(a)]);if(!o.length)return say('Create an async first, then add the slot to it.',true);

@@ -11,6 +11,10 @@ One place to organise and start your [Archipelago](https://archipelago.gg) async
 - Keeps your own async names, notes and done marks.
 - Has a day and a night look. It matches Windows until you choose one with the button at the top or in Settings.
 
+## Installing
+
+Download the zip from the latest [release](https://github.com/MikeLydeamore/apasynchronously/releases), extract it and run `APAsynchronously.exe`. The app isn't signed, so if Windows warns you, choose **More info**, then **Run anyway**.
+
 ## Adding slots
 
 - **Patch files:** anything in your Archipelago `output` folder shows up. You can also drop a patch onto the window, which copies it there.
@@ -36,5 +40,9 @@ Needs [Go](https://go.dev) 1.22 or newer.
 go test ./...
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w" -o APAsynchronously.exe .
 ```
+
+GitHub tests and builds every push. The app from each build is under **Artifacts** on its page in the [Actions tab](https://github.com/MikeLydeamore/apasynchronously/actions).
+
+To publish a version, [draft a release](https://github.com/MikeLydeamore/apasynchronously/releases/new) with a new tag that starts with `v`, such as `v1.0.0`. The zip is added to the release a few minutes after you publish it. Pushing the tag with git works too.
 
 The lettering is [Jersey 15](https://github.com/scfried/soft-type-jersey), used under the licence in `font/OFL.txt`.

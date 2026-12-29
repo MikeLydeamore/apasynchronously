@@ -279,6 +279,7 @@ type action struct {
 	Game  string `json:"game"`
 	On    bool   `json:"on"`
 
+	Client     *string `json:"client"`
 	Pack       string  `json:"pack"`
 	Variant    string  `json:"variant"`
 	PopTracker *string `json:"popTracker"`
@@ -363,6 +364,9 @@ func (a *App) apply(q action) error {
 			a.data.Settings.GameApps[q.Game] = t
 		} else {
 			delete(a.data.Settings.GameApps, q.Game)
+		}
+		if q.Client != nil {
+			a.data.Settings.GameClients[q.Game] = cleanPath(*q.Client)
 		}
 	case "cheese":
 		if err := a.importCheese(q.Value, q.Name); err != nil {
@@ -484,6 +488,18 @@ func (a *App) handler() http.Handler {
 		a.mu.Unlock()
 		packs, likely := packsFor(r.URL.Query().Get("game"), listPacks(packDirs(exe)))
 		reply(w, 200, map[string]any{"packs": packs, "likely": likely})
+	})
+	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
+		if !a.authorised(r, r.Header.Get("X-Token")) {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		text, err := a.connectText(r.URL.Query().Get("id"))
+		if err != nil {
+			reply(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, 200, map[string]string{"text": text})
 	})
 	// A patch dropped onto the window.
 	mux.HandleFunc("/patch", func(w http.ResponseWriter, r *http.Request) {

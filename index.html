@@ -211,7 +211,15 @@ async function markBK(s,value,button){
 async function launch(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}
-  if(r)say('Starting '+s.game+' for '+s.name+'.')}
+  if(!r)return;
+  const client=s.byApp&&S.settings.gameApps[s.game]&&S.settings.gameClients[s.game];
+  if(!client)return say('Starting '+s.game+' for '+s.name+'.');
+  const label=/[\\/]/.test(client)?'the client':client;
+  say('Starting '+s.game+' and '+label+' for '+s.name+'. Finding the room, which can take about 20 seconds…',false,true);
+  let text;try{text=(await(await fetch('/connect?id='+encodeURIComponent(s.key),{headers:{'X-Token':token}})).json()).text}catch(e){}
+  if(!text)return say('Starting '+s.game+' and '+label+' for '+s.name+". The room's address isn't known, so enter it in the client yourself.",false,true);
+  say('To connect '+label+', paste this into its server box: '+text+' ',false,true);
+  $('msg').firstElementChild.append(el('button',{className:'b',textContent:'Copy',onclick:async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);say('Copied. Paste it into the server box in '+label+'.')}catch(e){b.textContent='Select the text and press Ctrl+C'}}}))}
 async function tracker(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);
   const r=await api({do:'tracker',id:s.key});
@@ -236,7 +244,7 @@ function ask(title,fields,ok,done){
     el('footer',{},el('button',{type:'button',className:'b',textContent:'Cancel',onclick:()=>$('dlg').close()}),el('button',{className:'b go',textContent:ok})));
   f.onsubmit=()=>done(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
   $('dlg').showModal()}
-function startWith(game,then){ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'}],'Save',async v=>{if(await api({do:'gameApp',game,value:v.value})&&then&&v.value.trim())launch(then)})}
+function startWith(game,then){ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'},{key:'client',label:'Archipelago client to open with it (optional)',value:S.settings.gameClients[game],placeholder:'KH2 Client',help:'Its name in the Archipelago Launcher, or a program. Leave this empty if the game connects by itself.'}],'Save',async v=>{if(await api({do:'gameApp',game,...v})&&then&&v.value.trim())launch(then)})}
 $('settings').onclick=()=>ask('Settings',[{key:'theme',label:'Appearance',options:[['','Match Windows'],['light','Day'],['dark','Night']],value:root.dataset.theme},{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'},{key:'popTracker',label:'PopTracker program',value:S.settings.popTracker,help:'poptracker.exe, or the folder it is in.'}],'Save',async({theme,...v})=>{if(theme!==root.dataset.theme)await setTheme(theme);api({do:'settings',...v})});
 const addAsync=()=>ask('New async',[{key:'name',label:'Name'}],'Create',v=>api({do:'asyncNew',...v}));
 const addSlot=()=>{const o=S.asyncs.filter(a=>a.id!=='unsorted').map(a=>[a.id,asyncName(a)]);if(!o.length)return say('Create an async first, then add the slot to it.',true);

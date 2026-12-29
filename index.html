@@ -25,7 +25,10 @@ button.b{font:400 20px/1 var(--px);background:var(--card);padding:8px 11px 9px;m
 button.b:hover{background:var(--well)}
 button.go{background:var(--go);color:var(--dark);box-shadow:0 -3px var(--edge),0 3px var(--edge),-3px 0 var(--edge),3px 0 var(--edge),inset 0 -3px var(--golo),inset 0 3px var(--gohi)}
 button.go:hover{background:var(--gohi)}
+button.bk{font-size:17px;padding:4px 8px 5px;margin:6px 3px 3px}button.b:disabled{opacity:.6;cursor:default}
 button.b:active{transform:translateY(2px)}
+/* The frame is clickable too, and stays under the pointer when the button moves down. */
+button.b{position:relative}button.b::after{content:"";position:absolute;inset:-3px}button.b:active::after{top:-5px}
 input:not([type=checkbox]),select{background:var(--well);border:0;border-radius:0;padding:8px 10px}
 input::placeholder{color:var(--dim);opacity:1}
 #scene{position:relative;height:148px;overflow:hidden}
@@ -50,6 +53,8 @@ section{background:var(--card);margin-bottom:28px}
 .slot svg{display:block;width:40px;height:40px}
 .name{font:400 22px/1.1 var(--px);overflow-wrap:anywhere;display:block}
 .small{color:var(--dim);font-size:13.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.copy{border:0;padding:0;background:none;color:inherit;font:inherit;text-align:start;overflow-wrap:anywhere;user-select:text;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.copy:hover{text-decoration-style:solid}.slot .copy:hover{color:var(--ink)}
 .meter{height:9px;background:var(--well);margin-bottom:4px}
 .meter i{display:block;height:100%;min-width:3px;background:repeating-linear-gradient(90deg,var(--fill) 0 6px,transparent 6px 8px)}
 .slot .note{width:100%;background:transparent;padding:6px 8px;font-size:14px}.slot .note:hover,.slot .note:focus{background:var(--well)}
@@ -68,6 +73,7 @@ dialog h2{margin:0 0 16px;font:400 30px/1.1 var(--px)}dialog label{display:block
 dialog input,dialog select{display:block;width:100%;margin-top:5px;font-weight:400}
 dialog small{color:var(--dim);display:block;margin-top:5px;font-size:13.5px;font-weight:400}
 dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+#about{max-width:1100px;margin:auto;padding:0 24px 30px;display:flex;gap:12px;align-items:center;justify-content:flex-end;color:#1d1b3a;color:light-dark(#1d1b3a,#f1effb)}
 @media(max-width:940px){.slot{grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) auto}.slot .note{grid-column:2/-1;grid-row:2;margin:-8px 0 0 -8px;width:auto}}
 @media(max-width:780px){.slot{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:8px 12px}.slot .acts{grid-column:2/-1;grid-row:3;margin-left:-3px;flex-wrap:wrap}.slot .note{margin-top:0}}
 @media(max-width:560px){h1{font-size:34px;top:10px}main{padding-inline:14px}.bar{padding-inline:11px}.slot button.b{padding-inline:8px}.slot .acts{gap:3px}}
@@ -75,9 +81,10 @@ dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
 <div id="scene"><canvas aria-hidden="true"></canvas><h1>APAsynchronously</h1></div>
 <header><div class="bar">
 <input id="q" class="box" type="search" placeholder="Find a slot, game or async" aria-label="Find a slot, game or async">
-<button id="add" class="b go" aria-haspopup="menu">Add slots</button><button id="refresh" class="b">Refresh</button><button id="arch" class="b" aria-pressed="false" hidden>Show archived</button><button id="theme" class="b"></button><button id="settings" class="b">Settings</button>
+<button id="add" class="b go" aria-haspopup="menu">Add slots</button><button id="refresh" class="b">Refresh</button><button id="arch" class="b" aria-pressed="false" hidden>Show archived</button><button id="theme" class="b"></button><button id="settings" class="b">Settings</button><button id="update" class="b go" hidden></button>
 <input type="file" id="file" multiple hidden></div></header>
 <div id="msg" role="status"></div><main id="list"></main>
+<footer id="about"><span></span><button class="b">Check for updates</button></footer>
 <div id="menu" popover></div>
 <dialog id="dlg"><form method="dialog"></form></dialog>
 <script>
@@ -88,6 +95,10 @@ let msgTimer,showArchived=false;
 const root=document.documentElement,night=()=>root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
 const hash=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.codePointAt(0),16777619);return h>>>0};
 const rng=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296};
+const ago=t=>{const m=Math.max(0,Date.now()-t)/6e4,f=(n,u)=>new Intl.RelativeTimeFormat('en',{numeric:'always'}).format(-Math.floor(n),u);
+  return m<1?'just now':m<60?f(m,'minute'):m<1440?f(m/60,'hour'):m<43200?f(m/1440,'day'):m<525600?f(m/43200,'month'):f(m/525600,'year')};
+// Keeps the times right while the window stays open, without asking any server.
+setInterval(()=>{for(const e of document.querySelectorAll('[data-active]'))e.textContent=e.dataset.what+' '+ago(e.dataset.active)},6e4);
 // The six Archipelago colours.
 const COLOURS=['#e8909b','#8bd48b','#d9a5d2','#f0e07e','#9aa5ee','#efb48c'];const colour=t=>COLOURS[hash(t)%6];
 // Each game gets its own creature, always the same one, so its slots are easy to spot.
@@ -130,6 +141,8 @@ async function api(body){
   catch(e){say('APAsynchronously has stopped. Close this window and start it again.',true);return false}
   if(!r.ok){if(j.needApp||j.needSetup||j.needServer)return j;say(j.error||'Something went wrong.',true);return false}
   if(body)say('');
+  // Redrawing unchanged slots would lose the click that brought the window back into focus.
+  else if(JSON.stringify(j)===JSON.stringify(S))return true;
   S=j;draw();return true}
 const asyncName=a=>a.name||(a.id==='unsorted'?'Unsorted':'Unnamed async '+a.id.slice(3,11));
 // Asyncs share out the colours, so the first six never match.
@@ -138,7 +151,15 @@ function asyncColour(a){
   const used=new Set();for(const b of S.asyncs.filter(b=>b.id!=='unsorted'&&!b.archived).map(b=>b.id).sort()){
     if(used.size===6)used.clear();let i=hash(b)%6;while(used.has(i))i=(i+1)%6;used.add(i);if(b===a.id)return COLOURS[i]}
   return colour(a.id)}
+// A redraw replaces the buttons, and a click only counts if its button is still there on release.
+// So a redraw that arrives while the mouse is down waits until the click has gone through.
+let pressed=false,waiting=false;
+function release(){pressed=false;if(waiting)setTimeout(()=>{if(waiting&&!pressed)draw()})}
+addEventListener('pointerdown',e=>{pressed=e.button===0},true);
+for(const t of['pointerup','pointercancel','blur'])addEventListener(t,e=>{if(t!=='blur'||e.target===window)release()},true);
+addEventListener('pointermove',e=>{if(pressed&&!e.buttons)release()},true);
 function draw(){
+  if(waiting=pressed)return;
   const q=$('q').value.trim().toLowerCase(),out=[];
   if(S.scanError)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:"Can't read the output folder. Check its location in Settings. ("+S.scanError+')'})));
   else if(!S.launcherOK)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:"Archipelago Launcher wasn't found, so games can't start yet. Set its location in Settings."})));
@@ -149,7 +170,7 @@ function draw(){
     if(q&&!slots.length)continue;
     out.push(card(a,slots))}
   if(!out.length)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:q?'Nothing matches that search.':'No slots yet. Drop a patch file here, or choose Add slots.'})));
-  $('list').replaceChildren(...out);$('arch').hidden=!S.asyncs.some(a=>a.archived);scene()}
+  $('list').replaceChildren(...out);$('arch').hidden=!S.asyncs.some(a=>a.archived);showUpdate();scene()}
 function card(a,slots){
   const loose=a.id==='unsorted',edit=(what,props)=>el('input',{...props,onchange:e=>api({do:what,id:a.id,value:e.target.value})});
   const top=el('div',{className:'top'},loose?el('div',{className:'title',textContent:'Unsorted'}):edit('asyncName',{className:'title',value:a.name,placeholder:asyncName(a)+' (click to name)',aria:'Async name'}));
@@ -158,14 +179,17 @@ function card(a,slots){
   if(items.length)top.append(el('button',{className:'b',textContent:'Options',aria:'Options for '+asyncName(a),onclick:e=>menu(e.currentTarget,items)}));
   const left=a.slots.filter(s=>!s.done).length,servers=new Set(a.slots.map(s=>s.server)),shared=servers.size===1&&a.slots.length>1?a.slots[0].server:'';
   const sub=el('div',{className:'sub'},el('span',{textContent:a.slots.length+(a.slots.length===1?' slot':' slots')+(left<a.slots.length?', '+left+' to finish':'')}));
-  if(shared)sub.append(el('span',{textContent:shared}));
+  if(shared)sub.append(address(shared));
   if(loose)sub.append(el('span',{textContent:"These filenames don't say which multiworld they belong to. Use More, then Move, to put them in an async."}));
   else sub.append(edit('asyncNotes',{value:a.notes,placeholder:'Add notes',aria:'Async notes'}));
   if(a.suggest){const to=S.asyncs.find(b=>b.id===a.suggest);if(to)sub.append(el('span',{textContent:'These look like your slots in '+asyncName(to)+'.'}),el('button',{className:'b',textContent:'Yes, same async',onclick:()=>api({do:'asyncSame',id:a.id,async:to.id})}))}
   top.append(sub);return el('section',{className:'box'},top,...slots.map(s=>row(a,s,!shared)))}
+const address=server=>el('button',{className:'copy',textContent:server,title:'Click to copy',aria:'Copy '+server,onclick:async()=>{
+  try{await navigator.clipboard.writeText(server);say('Copied '+server+'.')}catch(e){say("Couldn't copy the address. Select it and press Ctrl+C instead.",true)}}});
 function row(a,s,showServer){
   const others=S.asyncs.filter(b=>b.id!==a.id&&b.id!=='unsorted').map(b=>[b.id,asyncName(b)]);
   const more=()=>[[s.done?'Mark not done':'Mark done',()=>api({do:'slotDone',id:s.key,on:!s.done})],
+    s.canMark&&(s.stillBK?['Mark not BK',()=>markBK(s,'unblocked')]:!s.done&&['Mark BK',()=>markBK(s,'bk')]),
     others.length&&['Move to another async',()=>ask('Move '+s.name,[{key:'async',label:'Async',options:others}],'Move',v=>api({do:'slotMove',id:s.key,async:v.async}))],
     S.settings.trackers[s.game]&&['Change tracker',()=>setup(s.game)],
     s.byApp&&S.settings.gameApps[s.game]&&['Change game',()=>startWith(s.game)],
@@ -173,15 +197,31 @@ function row(a,s,showServer){
   const checks=el('div');
   if(s.total){const fill=el('i');fill.style.width=Math.min(100,s.checks/s.total*100)+'%';const m=el('div',{className:'meter'},fill);m.setAttribute('aria-hidden','true');
     checks.append(m,el('div',{className:'small',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')}))}
+  const activity=Date.parse(s.lastActivity)||0,checked=s.stillBK&&Date.parse(s.lastChecked)||0,active=Math.max(activity,checked),bk=checked>activity;
+  if(active){const e=el('div',{className:'small',textContent:(bk?'Still BK ':'Active ')+ago(active),title:(bk?'Still BK pressed ':'Last activity ')+new Date(active).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', as of your last update from CheeseTracker'});e.dataset.active=active;e.dataset.what=bk?'Still BK':'Active';checks.append(e)}
+  if(s.stillBK&&!s.done)checks.append(el('button',{className:'b bk',textContent:'Still BK',aria:'Still BK: '+s.name,title:'Tell CheeseTracker you have checked and '+s.name+' is still BK',onclick:e=>markBK(s,'',e.currentTarget)}));
   return el('div',{className:'slot'+(s.done?' done':'')},sprite(s.game),
-    el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small',textContent:[s.game,s.player?'P'+s.player:'',showServer?s.server:''].filter(Boolean).join(' · ')})),
+    el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small'},[s.game,s.player?'P'+s.player:''].filter(Boolean).join(' · '),...(showServer&&s.server?[' · ',address(s.server)]:[]))),
     checks,el('input',{className:'note',value:s.notes,title:s.notes,placeholder:'Add notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),
     el('div',{className:'acts'},el('button',{className:'b',textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'b go',textContent:'Launch game',onclick:()=>launch(s)}),
       el('button',{className:'b',textContent:'More',aria:'More for '+s.name,onclick:e=>menu(e.currentTarget,more())})))}
+async function markBK(s,value,button){
+  const what={'':'still BK',bk:'BK',unblocked:'not BK'}[value];
+  if(button)button.disabled=true;say('Telling CheeseTracker '+s.name+' is '+what+'…',false,true);
+  if(await api({do:'markBK',id:s.key,value}))say(s.name+' is marked '+what+' on CheeseTracker.');
+  else{if(button)button.disabled=false;api()}}
 async function launch(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}
-  if(r)say('Starting '+s.game+' for '+s.name+'.')}
+  if(!r)return;
+  const client=s.byApp&&S.settings.gameApps[s.game]&&S.settings.gameClients[s.game];
+  if(!client)return say('Starting '+s.game+' for '+s.name+'.');
+  const label=/[\\/]/.test(client)?'the client':client;
+  say('Starting '+s.game+' and '+label+' for '+s.name+'. Finding the room, which can take about 20 seconds…',false,true);
+  let text;try{text=(await(await fetch('/connect?id='+encodeURIComponent(s.key),{headers:{'X-Token':token}})).json()).text}catch(e){}
+  if(!text)return say('Starting '+s.game+' and '+label+' for '+s.name+". The room's address isn't known, so enter it in the client yourself.",false,true);
+  say('To connect '+label+', paste this into its server box: '+text+' ',false,true);
+  $('msg').firstElementChild.append(el('button',{className:'b',textContent:'Copy',onclick:async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);say('Copied. Paste it into the server box in '+label+'.')}catch(e){b.textContent='Select the text and press Ctrl+C'}}}))}
 async function tracker(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);
   const r=await api({do:'tracker',id:s.key});
@@ -206,7 +246,7 @@ function ask(title,fields,ok,done){
     el('footer',{},el('button',{type:'button',className:'b',textContent:'Cancel',onclick:()=>$('dlg').close()}),el('button',{className:'b go',textContent:ok})));
   f.onsubmit=()=>done(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
   $('dlg').showModal()}
-function startWith(game,then){ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'}],'Save',async v=>{if(await api({do:'gameApp',game,value:v.value})&&then&&v.value.trim())launch(then)})}
+function startWith(game,then){ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'},{key:'client',label:'Archipelago client to open with it (optional)',value:S.settings.gameClients[game],placeholder:'KH2 Client',help:'Its name in the Archipelago Launcher, or a program. Leave this empty if the game connects by itself.'}],'Save',async v=>{if(await api({do:'gameApp',game,...v})&&then&&v.value.trim())launch(then)})}
 $('settings').onclick=()=>ask('Settings',[{key:'theme',label:'Appearance',options:[['','Match Windows'],['light','Day'],['dark','Night']],value:root.dataset.theme},{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'},{key:'popTracker',label:'PopTracker program',value:S.settings.popTracker,help:'poptracker.exe, or the folder it is in.'}],'Save',async({theme,...v})=>{if(theme!==root.dataset.theme)await setTheme(theme);api({do:'settings',...v})});
 const addAsync=()=>ask('New async',[{key:'name',label:'Name'}],'Create',v=>api({do:'asyncNew',...v}));
 const addSlot=()=>{const o=S.asyncs.filter(a=>a.id!=='unsorted').map(a=>[a.id,asyncName(a)]);if(!o.length)return say('Create an async first, then add the slot to it.',true);
@@ -219,6 +259,24 @@ $('add').onclick=e=>menu(e.currentTarget,[['From CheeseTracker',addCheese],['Pat
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();addFiles([...e.dataTransfer.files])});
 $('refresh').onclick=()=>api();$('q').oninput=draw;$('arch').onclick=()=>{showArchived=!showArchived;$('arch').textContent=showArchived?'Hide archived':'Show archived';$('arch').setAttribute('aria-pressed',showArchived);draw()};
 $('theme').onclick=()=>setTheme(night()?'light':'dark');matchMedia('(prefers-color-scheme:dark)').onchange=themed;addEventListener('resize',scene);document.fonts.ready.then(scene);themed();
-new EventSource('/alive?t='+token);api();
-addEventListener('focus',()=>{if(!$('dlg').open&&!document.activeElement.matches('main input,main select'))api()});
+// The app checks for a new version once a day, and installs it only when asked.
+let updating=false;
+function showUpdate(){
+  $('update').hidden=!S.update;$('update').textContent='Update to '+S.update;$('about').firstElementChild.textContent=S.version?'Version '+S.version:'Test build';
+  if(S.checkDue){S.checkDue=false;checkUpdate(false)}}
+async function checkUpdate(on){
+  try{const r=await fetch('/api',{method:'POST',headers:{'X-Token':token},body:JSON.stringify({do:'checkUpdate',on})}),j=await r.json();
+    if(r.ok){S.update=j.update;showUpdate()}
+    if(on)say(r.ok?j.update?j.update+' is ready to install.':'You have the latest version.':j.error,!r.ok)}
+  catch(e){if(on)say("Couldn't check for updates.",true)}}
+$('about').lastElementChild.onclick=()=>{say('Checking for updates…',false,true);checkUpdate(true)};
+$('update').onclick=async()=>{
+  const b=$('update');b.disabled=true;say('Downloading '+S.update+'…',false,true);
+  if(await api({do:'update'})){updating=true;say('Restarting to finish the update…',false,true)}else b.disabled=false};
+// This reconnects by itself when the app restarts after an update.
+new EventSource('/alive?t='+token).onmessage=e=>{
+  if(S&&e.data!==S.version)return location.reload();
+  if(updating){updating=false;$('update').disabled=false;say("The new version couldn't start, so the app went back to the one you had.",true)}};
+api();
+addEventListener('focus',()=>{if(!updating&&!$('dlg').open&&!document.activeElement.matches('main input,main select'))api()});
 </script></body></html>

@@ -3,8 +3,8 @@ package main
 
 import (
 	"fmt"
-	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,8 +81,15 @@ func main() {
 	dir := filepath.Join(conf, "APAsynchronously")
 	running := filepath.Join(dir, "running.txt")
 
-	// A second start opens a window on the copy that is already running.
-	if b, err := os.ReadFile(running); err == nil {
+	// After an update, this copy takes over the address of the one that started it.
+	updated := len(os.Args) > 1 && os.Args[1] == "--updated"
+	addr, token := "127.0.0.1:0", randomID()
+	if b, err := os.ReadFile(running); err == nil && updated {
+		if u, err := url.Parse(string(b)); err == nil {
+			addr, token = u.Host, u.Query().Get("t")
+		}
+	} else if err == nil {
+		// A second start opens a window on the copy that is already running.
 		client := http.Client{Timeout: time.Second}
 		if r, err := client.Get(string(b)); err == nil {
 			r.Body.Close()
@@ -103,24 +110,37 @@ func main() {
 		data.Settings.PopTracker = findPopTracker()
 	}
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := listen(addr)
 	if err != nil {
 		fail(dir, err)
 	}
-	app := &App{data: data, dataPath: path, token: randomID(), host: ln.Addr().String(),
+	app := &App{data: data, dataPath: path, token: token, host: ln.Addr().String(),
 		openPatch: openPatch, openApp: openApp,
 		http: &http.Client{Timeout: 60 * time.Second}, cheese: cheeseURL, waits: wakeWaits,
-		run: func(exe string, args ...string) error { return start(filepath.Dir(exe), exe, args...) }, lastSeen: time.Now().Add(time.Minute)}
-	url := "http://" + app.host + "/?t=" + app.token
+		run: func(exe string, args ...string) error { return start(filepath.Dir(exe), exe, args...) }, lastSeen: time.Now().Add(time.Minute),
+		exe: programPath(), restart: make(chan struct{}, 1)}
+	address := "http://" + app.host + "/?t=" + app.token
 	os.MkdirAll(dir, 0o755)
-	os.WriteFile(running, []byte(url), 0o600)
-	defer os.Remove(running)
+	os.WriteFile(running, []byte(address), 0o600)
+	go removeOld(app.exe)
 
-	go http.Serve(ln, app.handler())
-	if os.Getenv("APASYNC_NO_WINDOW") == "" {
-		openWindow(url)
+	srv := app.serve(ln)
+	if os.Getenv("APASYNC_NO_WINDOW") == "" && !updated {
+		openWindow(address)
 	}
 	for !app.idle(15 * time.Second) {
-		time.Sleep(time.Second)
+		select {
+		case <-app.restart:
+			if app.handOver(srv, address) {
+				return
+			}
+			if ln, err = listen(app.host); err != nil {
+				os.Remove(running)
+				fail(dir, err)
+			}
+			srv = app.serve(ln)
+		case <-time.After(time.Second):
+		}
 	}
+	os.Remove(running)
 }

@@ -45,6 +45,11 @@ type App struct {
 	http      *http.Client
 	cheese    string
 
+	exe      string        // this program's file
+	updating sync.Mutex    // held while checking for or installing an update
+	restart  chan struct{} // an update is in place, ready to start
+	quit     chan struct{} // closed when the server stops
+
 	windows  int
 	lastSeen time.Time
 }
@@ -70,6 +75,12 @@ type slotView struct {
 	Status string `json:"status"`
 	Checks int    `json:"checks"`
 	Total  int    `json:"total"`
+	Active string `json:"lastActivity"`
+	// StillBK: the slot is BK on CheeseTracker, so Still BK can be pressed. Checked is when it last was.
+	// CanMark: the slot can be marked BK or not BK there.
+	CanMark bool   `json:"canMark"`
+	StillBK bool   `json:"stillBK"`
+	Checked string `json:"lastChecked"`
 	// ByApp: the slot starts through the program chosen for its game, not a patch.
 	ByApp bool `json:"byApp"`
 }
@@ -91,10 +102,16 @@ type stateView struct {
 	Asyncs     []asyncView `json:"asyncs"`
 	ScanError  string      `json:"scanError"`
 	LauncherOK bool        `json:"launcherOK"`
+	Version    string      `json:"version"`
+	Update     string      `json:"update"` // a newer version that can be installed
+	CheckDue   bool        `json:"checkDue"`
 }
 
 func (a *App) state() stateView {
-	v := stateView{Settings: a.data.Settings, Asyncs: []asyncView{}}
+	v := stateView{Settings: a.data.Settings, Asyncs: []asyncView{}, Version: version, CheckDue: a.checkDue()}
+	if newer(a.data.Update.Latest, version) {
+		v.Update = a.data.Update.Latest
+	}
 	patches, err := scan(a.data.Settings.OutputDir)
 	if err != nil {
 		v.ScanError = err.Error()
@@ -257,7 +274,8 @@ func (a *App) addProgress(s *slotView) {
 	if i == nil {
 		return
 	}
-	s.Checks, s.Total, s.Status, s.Game, s.Name = i.Done, i.Total, i.Status, i.Game, i.Name
+	s.Checks, s.Total, s.Status, s.Active, s.Game, s.Name = i.Done, i.Total, i.Status, i.Active, i.Game, i.Name
+	s.CanMark, s.StillBK, s.Checked = i.canMark(), i.canStillBK(), i.Checked
 	if as := a.data.Asyncs[i.Async]; as != nil && as.Server != "" {
 		s.Server = as.Server // the port in an old patch may be out of date
 	}
@@ -272,6 +290,7 @@ type action struct {
 	Game  string `json:"game"`
 	On    bool   `json:"on"`
 
+	Client     *string `json:"client"`
 	Pack       string  `json:"pack"`
 	Variant    string  `json:"variant"`
 	PopTracker *string `json:"popTracker"`
@@ -356,6 +375,9 @@ func (a *App) apply(q action) error {
 			a.data.Settings.GameApps[q.Game] = t
 		} else {
 			delete(a.data.Settings.GameApps, q.Game)
+		}
+		if q.Client != nil {
+			a.data.Settings.GameClients[q.Game] = cleanPath(*q.Client)
 		}
 	case "cheese":
 		if err := a.importCheese(q.Value, q.Name); err != nil {
@@ -442,6 +464,12 @@ func (a *App) handler() http.Handler {
 				err = a.launch(q.ID)
 			} else if err == nil && q.Do == "tracker" {
 				err = a.launchTracker(q.ID)
+			} else if err == nil && q.Do == "markBK" {
+				err = a.markBK(q.ID, q.Value)
+			} else if err == nil && q.Do == "checkUpdate" {
+				err = a.checkUpdate(q.On)
+			} else if err == nil && q.Do == "update" {
+				err = a.installUpdate()
 			} else if err == nil {
 				a.mu.Lock()
 				err = a.apply(q)
@@ -476,6 +504,18 @@ func (a *App) handler() http.Handler {
 		packs, likely := packsFor(r.URL.Query().Get("game"), listPacks(packDirs(exe)))
 		reply(w, 200, map[string]any{"packs": packs, "likely": likely})
 	})
+	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
+		if !a.authorised(r, r.Header.Get("X-Token")) {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		text, err := a.connectText(r.URL.Query().Get("id"))
+		if err != nil {
+			reply(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, 200, map[string]string{"text": text})
+	})
 	// A patch dropped onto the window.
 	mux.HandleFunc("/patch", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || !a.authorised(r, r.Header.Get("X-Token")) {
@@ -490,7 +530,8 @@ func (a *App) handler() http.Handler {
 		}
 		reply(w, 200, a.state())
 	})
-	// Held open by each window, so the app can quit once the last one closes.
+	// Held open by each window, so the app can quit once the last one closes. The version tells
+	// a window that it has reconnected to an updated app.
 	mux.HandleFunc("/alive", func(w http.ResponseWriter, r *http.Request) {
 		if !a.authorised(r, r.URL.Query().Get("t")) {
 			http.Error(w, "Not found", http.StatusNotFound)
@@ -499,9 +540,15 @@ func (a *App) handler() http.Handler {
 		a.window(1)
 		defer a.window(-1)
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, ": hello\n\n")
+		fmt.Fprintf(w, "retry: 500\ndata: %s\n\n", version)
 		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		a.mu.Lock()
+		quit := a.quit
+		a.mu.Unlock()
+		select {
+		case <-r.Context().Done():
+		case <-quit:
+		}
 	})
 	return mux
 }

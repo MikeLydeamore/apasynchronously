@@ -16,6 +16,14 @@ type Settings struct {
 	OutputDir  string                  `json:"outputDir"`
 	Launcher   string                  `json:"launcher"`
 	GameApps   map[string]string       `json:"gameApps"` // game -> program, shortcut or URL, for games without a patch
+	// GameClients: game -> Archipelago client opened with its program. "" means the user wants none.
+	GameClients map[string]string `json:"gameClients"`
+}
+
+// knownClients are games that need a client from the Archipelago Launcher running beside them.
+var knownClients = map[string]string{
+	"Kingdom Hearts":   "KH1 Client",
+	"Kingdom Hearts 2": "KH2 Client",
 }
 
 type Async struct {
@@ -49,6 +57,7 @@ type Data struct {
 	Slots    map[string]*SlotMeta     `json:"slots"`
 	Manual   map[string]*ManualSlot   `json:"manual"`
 	Imported map[string]*ImportedSlot `json:"imported"`
+	Update   UpdateCheck              `json:"update"`
 }
 
 func loadData(path string) (*Data, error) {
@@ -64,6 +73,14 @@ func loadData(path string) (*Data, error) {
 	}
 	if d.Settings.GameApps == nil {
 		d.Settings.GameApps = map[string]string{}
+	}
+	if d.Settings.GameClients == nil {
+		d.Settings.GameClients = map[string]string{}
+	}
+	for game, client := range knownClients {
+		if _, set := d.Settings.GameClients[game]; !set {
+			d.Settings.GameClients[game] = client
+		}
 	}
 	if d.Settings.Trackers == nil {
 		d.Settings.Trackers = map[string]*GameTracker{}

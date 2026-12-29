@@ -176,7 +176,7 @@ func TestCheeseImportAndPatchDownload(t *testing.T) {
 	mux.HandleFunc("/api/tracker/"+room2, func(w http.ResponseWriter, r *http.Request) {
 		game := func(pos int, name, game, by string) map[string]any {
 			return map[string]any{"position": pos, "name": name, "game": game, "checks_done": 5, "checks_total": 9,
-				"completion_status": "incomplete", "effective_discord_username": by}
+				"completion_status": "incomplete", "effective_discord_username": by, "last_activity": map[int]any{1: "2026-12-09T08:11:40.668543Z"}[pos]}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"title": "Birthday", "room_link": srv.URL + "/room/" + room1,
 			"room_host": "archipelago.gg", "last_port": 52405, "games": []any{
@@ -200,6 +200,9 @@ func TestCheeseImportAndPatchDownload(t *testing.T) {
 	g := find(a.state(), "mw:"+room1)
 	if g == nil || g.Name != "Birthday" || len(g.Slots) != 2 || g.Slots[0].Total != 9 {
 		t.Fatalf("%+v", g)
+	}
+	if g.Slots[0].Active != "2026-12-09T08:11:40.668543Z" || g.Slots[1].Active != "" {
+		t.Fatalf("last activity: %+v", g.Slots)
 	}
 	if _, ok := a.launch(room1 + "/P2").(needApp); !ok {
 		t.Fatal("a game without a patch should ask how it starts")
@@ -475,5 +478,135 @@ func TestThemeIsInThePage(t *testing.T) {
 		if !strings.Contains(w.Body.String(), `<html lang="en" data-theme="`+want+`">`) {
 			t.Errorf("%q is missing from the page", want)
 		}
+	}
+}
+
+func TestStillBK(t *testing.T) {
+	a := newApp(t)
+	game := map[string]any{"id": 77, "position": 4, "name": "InsaneFR", "game": "Pokemon FireRed", "checks_done": 5, "checks_total": 9,
+		"completion_status": "incomplete", "progression_status": "bk", "availability_status": "claimed", "discord_ping": "liberally",
+		"notes": "old", "claimed_by_ct_user_id": 12, "effective_discord_username": "insaneau", "last_checked": "2026-12-16T11:18:19.382Z"}
+	var puts []map[string]any
+	var ifOwner string
+	code := http.StatusOK
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/tracker/"+room2, func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"title": "Birthday", "games": []any{
+			map[string]any{"id": 76, "position": 3, "name": "NotMine", "progression_status": "bk", "effective_discord_username": "other"}, game}})
+	})
+	mux.HandleFunc("PUT /api/tracker/"+room2+"/game/77", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		puts, ifOwner = append(puts, body), r.Header.Get("X-If-Owner-Is")
+		w.WriteHeader(code)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	a.cheese = srv.URL
+	if err := a.apply(action{Do: "cheese", Value: room2, Name: "InsaneAU"}); err != nil {
+		t.Fatal(err)
+	}
+	key := "ct-" + room2 + "/P4"
+	view := func() slotView { return find(a.state(), "mw:ct-"+room2).Slots[0] }
+	if !view().StillBK {
+		t.Fatal("a BK slot should offer Still BK")
+	}
+
+	// Changes made on the website since the import are kept.
+	game["notes"], game["progression_status"] = "nëw", "soft_bk"
+	start := time.Now().Add(-time.Second)
+	if err := a.markBK(key, ""); err != nil {
+		t.Fatal(err)
+	}
+	b := puts[0]
+	if b["notes"] != "nëw" || b["progression_status"] != "soft_bk" || b["discord_ping"] != "liberally" || b["availability_status"] != "claimed" ||
+		b["completion_status"] != "incomplete" || b["claimed_by_ct_user_id"] != 12.0 || ifOwner != `{"claimed_by_ct_user_id":12}` {
+		t.Fatalf("sent %+v, owner %s", b, ifOwner)
+	}
+	if at, err := time.Parse(time.RFC3339, view().Checked); err != nil || at.Before(start) || b["last_checked"] != view().Checked {
+		t.Fatalf("checked %q, sent %v", view().Checked, b["last_checked"])
+	}
+
+	// A refused update isn't shown as done.
+	before := view().Checked
+	code = http.StatusPreconditionFailed
+	if a.markBK(key, "") == nil || view().Checked != before {
+		t.Fatal("a refused update was treated as saved")
+	}
+
+	// Nothing is sent for a slot someone else has taken, or one that isn't BK now.
+	puts, code = nil, http.StatusOK
+	game["effective_discord_username"] = "other"
+	if a.markBK(key, "") == nil {
+		t.Fatal("updated someone else's slot")
+	}
+	game["effective_discord_username"], game["progression_status"] = "insaneau", "unblocked"
+	if a.markBK(key, "") == nil || view().StillBK || len(puts) != 0 {
+		t.Fatalf("a slot that isn't BK was updated: %+v", puts)
+	}
+
+	// Marking BK counts as a check and unblocking doesn't. Soft BK can be cleared too.
+	if err := a.markBK(key, "bk"); err != nil || !view().StillBK || puts[0]["progression_status"] != "bk" || puts[0]["last_checked"] != view().Checked || view().Checked == game["last_checked"] {
+		t.Fatalf("mark BK: %v %+v", err, puts)
+	}
+	game["progression_status"] = "soft_bk"
+	if err := a.markBK(key, "unblocked"); err != nil || view().StillBK || !view().CanMark || puts[1]["progression_status"] != "unblocked" || puts[1]["last_checked"] != game["last_checked"] || puts[1]["notes"] != "nëw" {
+		t.Fatalf("mark not BK: %v %+v", err, puts)
+	}
+	game["completion_status"] = "done"
+	if a.markBK(key, "bk") == nil || a.markBK(key, "go") == nil || view().CanMark || len(puts) != 2 {
+		t.Fatalf("a finished slot was updated: %+v", puts)
+	}
+	if got := asciiJSON([]byte(`"é😀"`)); got != `"\u00e9\ud83d\ude00"` {
+		t.Fatal(got)
+	}
+}
+
+func TestClientOpensBesideGame(t *testing.T) {
+	a := newApp(t)
+	var opened []string
+	a.openApp = func(s string) error { opened = append(opened, s); return nil }
+	a.run = func(exe string, args ...string) error {
+		opened = append(opened, filepath.Base(exe)+" "+strings.Join(args, "|"))
+		return nil
+	}
+	a.data.Asyncs["user:x"] = &Async{Name: "x", Server: "archipelago.gg:12345"}
+	a.data.Manual["manual:kh"] = &ManualSlot{Async: "user:x", Name: "Insane KH", Game: "Kingdom Hearts 2"}
+	check := func(want ...string) {
+		t.Helper()
+		opened = nil
+		if err := a.launch("manual:kh"); err != nil || strings.Join(opened, ",") != strings.Join(want, ",") {
+			t.Fatal(opened, err)
+		}
+	}
+	set := func(client *string) {
+		a.apply(action{Do: "gameApp", Game: "Kingdom Hearts 2", Value: "mods.exe", Client: client})
+	}
+	set(nil)
+	check("mods.exe", "ArchipelagoLauncher.exe KH2 Client")
+	own := `"C:\KH\client.exe"`
+	set(&own)
+	check("mods.exe", `C:\KH\client.exe`)
+
+	// Turning the client off lasts after a restart.
+	none := ""
+	set(&none)
+	var err error
+	if a.data, err = loadData(a.dataPath); err != nil {
+		t.Fatal(err)
+	}
+	check("mods.exe")
+
+	if text, err := a.connectText("manual:kh"); err != nil || text != "Insane%20KH@archipelago.gg:12345" {
+		t.Fatal(text, err)
+	}
+
+	// Without the Launcher, nothing half-opens.
+	name := "KH2 Client"
+	set(&name)
+	os.Remove(a.data.Settings.Launcher)
+	opened = nil
+	if a.launch("manual:kh") == nil || opened != nil {
+		t.Fatal("opened the game without its client", opened)
 	}
 }

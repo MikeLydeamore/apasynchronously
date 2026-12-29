@@ -7,7 +7,7 @@ One place to organise and start your [Archipelago](https://archipelago.gg) async
 - **Launch tracker** opens [PopTracker](https://poptracker.github.io) with the right pack, connected to the slot, without starting the game. You choose the pack once per game.
 - Wakes the room if it is asleep, and updates the patch if the room has a new port.
 - Adds the slots you've claimed from a [CheeseTracker](https://cheesetrackers.theincrediblewheelofchee.se) link, with checks, last activity and the current port.
-- **Still BK** on a slot that is BK on CheeseTracker presses the button of the same name there. It doesn't need an API key.
+- Marks a slot BK or not BK on CheeseTracker from its **More** menu, and presses **Still BK** there while it is BK. No API key needed.
 - Downloads a slot's patch from the room if the room offers one.
 - Keeps your own async names, notes and done marks.
 - Has a day and a night look. It matches Windows until you choose one with the button at the top or in Settings.
@@ -31,7 +31,7 @@ Nothing runs in the background. Starting the app, refreshing it and leaving it o
 - **Launching a slot** asks its room for the current port once. The answer is reused for two minutes for every slot in that room.
 - **A sleeping room** gets one visit to its page, which wakes it, then up to three more checks over 20 seconds.
 - **A missing patch** is downloaded once and kept.
-- **CheeseTracker** is read once each time you add or update an async from it. Pressing **Still BK** reads it once, so nothing else on the slot is overwritten, then sends one update.
+- **CheeseTracker** is read once each time you add or update an async from it. **Still BK**, **Mark BK** and **Mark not BK** each read it once, so nothing else on the slot is overwritten, then send one update.
 
 ## Building
 

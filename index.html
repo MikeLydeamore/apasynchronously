@@ -171,6 +171,7 @@ function card(a,slots){
 function row(a,s,showServer){
   const others=S.asyncs.filter(b=>b.id!==a.id&&b.id!=='unsorted').map(b=>[b.id,asyncName(b)]);
   const more=()=>[[s.done?'Mark not done':'Mark done',()=>api({do:'slotDone',id:s.key,on:!s.done})],
+    s.canMark&&(s.stillBK?['Mark not BK',()=>markBK(s,'unblocked')]:!s.done&&['Mark BK',()=>markBK(s,'bk')]),
     others.length&&['Move to another async',()=>ask('Move '+s.name,[{key:'async',label:'Async',options:others}],'Move',v=>api({do:'slotMove',id:s.key,async:v.async}))],
     S.settings.trackers[s.game]&&['Change tracker',()=>setup(s.game)],
     s.byApp&&S.settings.gameApps[s.game]&&['Change game',()=>startWith(s.game)],
@@ -180,16 +181,17 @@ function row(a,s,showServer){
     checks.append(m,el('div',{className:'small',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')}))}
   const activity=Date.parse(s.lastActivity)||0,checked=s.stillBK&&Date.parse(s.lastChecked)||0,active=Math.max(activity,checked),bk=checked>activity;
   if(active){const e=el('div',{className:'small',textContent:(bk?'Still BK ':'Active ')+ago(active),title:(bk?'Still BK pressed ':'Last activity ')+new Date(active).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', as of your last update from CheeseTracker'});e.dataset.active=active;e.dataset.what=bk?'Still BK':'Active';checks.append(e)}
-  if(s.stillBK&&!s.done)checks.append(el('button',{className:'b bk',textContent:'Still BK',aria:'Still BK: '+s.name,title:'Tell CheeseTracker you have checked and '+s.name+' is still BK',onclick:e=>stillBK(s,e.currentTarget)}));
+  if(s.stillBK&&!s.done)checks.append(el('button',{className:'b bk',textContent:'Still BK',aria:'Still BK: '+s.name,title:'Tell CheeseTracker you have checked and '+s.name+' is still BK',onclick:e=>markBK(s,'',e.currentTarget)}));
   return el('div',{className:'slot'+(s.done?' done':'')},sprite(s.game),
     el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small',textContent:[s.game,s.player?'P'+s.player:'',showServer?s.server:''].filter(Boolean).join(' · ')})),
     checks,el('input',{className:'note',value:s.notes,title:s.notes,placeholder:'Add notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),
     el('div',{className:'acts'},el('button',{className:'b',textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'b go',textContent:'Launch game',onclick:()=>launch(s)}),
       el('button',{className:'b',textContent:'More',aria:'More for '+s.name,onclick:e=>menu(e.currentTarget,more())})))}
-async function stillBK(s,button){
-  button.disabled=true;say('Telling CheeseTracker '+s.name+' is still BK…',false,true);
-  if(await api({do:'stillBK',id:s.key}))say(s.name+' is marked still BK on CheeseTracker.');
-  else{button.disabled=false;api()}}
+async function markBK(s,value,button){
+  const what={'':'still BK',bk:'BK',unblocked:'not BK'}[value];
+  if(button)button.disabled=true;say('Telling CheeseTracker '+s.name+' is '+what+'…',false,true);
+  if(await api({do:'markBK',id:s.key,value}))say(s.name+' is marked '+what+' on CheeseTracker.');
+  else{if(button)button.disabled=false;api()}}
 async function launch(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}

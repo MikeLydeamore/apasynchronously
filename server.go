@@ -72,6 +72,8 @@ type slotView struct {
 	Total  int    `json:"total"`
 	Active string `json:"lastActivity"`
 	// StillBK: the slot is BK on CheeseTracker, so Still BK can be pressed. Checked is when it last was.
+	// CanMark: the slot can be marked BK or not BK there.
+	CanMark bool   `json:"canMark"`
 	StillBK bool   `json:"stillBK"`
 	Checked string `json:"lastChecked"`
 	// ByApp: the slot starts through the program chosen for its game, not a patch.
@@ -262,7 +264,7 @@ func (a *App) addProgress(s *slotView) {
 		return
 	}
 	s.Checks, s.Total, s.Status, s.Active, s.Game, s.Name = i.Done, i.Total, i.Status, i.Active, i.Game, i.Name
-	s.StillBK, s.Checked = i.canStillBK(), i.Checked
+	s.CanMark, s.StillBK, s.Checked = i.canMark(), i.canStillBK(), i.Checked
 	if as := a.data.Asyncs[i.Async]; as != nil && as.Server != "" {
 		s.Server = as.Server // the port in an old patch may be out of date
 	}
@@ -447,8 +449,8 @@ func (a *App) handler() http.Handler {
 				err = a.launch(q.ID)
 			} else if err == nil && q.Do == "tracker" {
 				err = a.launchTracker(q.ID)
-			} else if err == nil && q.Do == "stillBK" {
-				err = a.stillBK(q.ID)
+			} else if err == nil && q.Do == "markBK" {
+				err = a.markBK(q.ID, q.Value)
 			} else if err == nil {
 				a.mu.Lock()
 				err = a.apply(q)

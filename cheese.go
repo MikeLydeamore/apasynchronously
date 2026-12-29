@@ -41,7 +41,7 @@ type ImportedSlot struct {
 	Active string `json:"lastActivity,omitempty"` // RFC 3339, or empty if the slot has never been active
 
 	Progress string `json:"progress,omitempty"`    // such as "unknown", "bk" or "soft_bk"
-	Checked  string `json:"lastChecked,omitempty"` // when Still BK was last pressed, RFC 3339
+	Checked  string `json:"lastChecked,omitempty"` // when the slot was last marked BK or still BK, RFC 3339
 	Owner    string `json:"owner,omitempty"`       // the Discord name on the claim
 }
 
@@ -139,13 +139,22 @@ func (a *App) importCheese(link, user string) error {
 	return nil
 }
 
-// canStillBK follows CheeseTracker, which offers Still BK on a BK slot until it is done or forfeited.
-func (i *ImportedSlot) canStillBK() bool {
-	return (i.Progress == "bk" || i.Progress == "soft_bk") && i.Status != "done" && i.Status != "released"
+// canMark reports whether the slot's BK status can be changed: not once it is done or forfeited, and
+// not if an older version imported it, without its owner.
+func (i *ImportedSlot) canMark() bool {
+	return i.Owner != "" && i.Status != "done" && i.Status != "released"
 }
 
-// stillBK presses Still BK on CheeseTracker for the slot with this key.
-func (a *App) stillBK(key string) error {
+// canStillBK follows CheeseTracker, which offers Still BK on a BK slot until it is done or forfeited.
+func (i *ImportedSlot) canStillBK() bool {
+	return i.canMark() && (i.Progress == "bk" || i.Progress == "soft_bk")
+}
+
+// markBK updates a slot on CheeseTracker. progress is "bk", "unblocked", or empty to press Still BK.
+func (a *App) markBK(key, progress string) error {
+	if progress != "" && progress != "bk" && progress != "unblocked" {
+		return fmt.Errorf("unknown progress %q", progress)
+	}
 	a.mu.Lock()
 	var slot ImportedSlot
 	tracker := ""
@@ -188,9 +197,12 @@ func (a *App) stillBK(key string) error {
 		return fmt.Errorf("%s is no longer claimed by %q on CheeseTracker.", slot.Name, slot.Owner)
 	}
 	slot.Status, slot.Progress, slot.Checked = now.Status, now.Progress, now.Checked
-	if !slot.canStillBK() {
+	if !slot.canMark() || progress == "" && !slot.canStillBK() {
 		if err := a.keepBK(key, slot); err != nil {
 			return err
+		}
+		if !slot.canMark() {
+			return fmt.Errorf("%s is already finished on CheeseTracker.", slot.Name)
 		}
 		return fmt.Errorf("%s isn't marked BK on CheeseTracker any more.", slot.Name)
 	}
@@ -204,8 +216,18 @@ func (a *App) stillBK(key string) error {
 	for _, k := range []string{"discord_ping", "availability_status", "completion_status", "progression_status", "notes"} {
 		update[k] = game[k]
 	}
-	slot.Checked = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	update["last_checked"], _ = json.Marshal(slot.Checked)
+	// Like the website, marking a slot BK also counts as checking it, and unblocking it doesn't.
+	if v, ok := game["last_checked"]; ok {
+		update["last_checked"] = v
+	}
+	if progress != "unblocked" {
+		slot.Checked = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+		update["last_checked"], _ = json.Marshal(slot.Checked)
+	}
+	if progress != "" {
+		slot.Progress = progress
+		update["progression_status"], _ = json.Marshal(progress)
+	}
 	body, err := json.Marshal(update)
 	if err != nil {
 		return err
@@ -235,7 +257,7 @@ func (a *App) stillBK(key string) error {
 	return fmt.Errorf("Couldn't update CheeseTracker: it answered %s", r.Status)
 }
 
-// keepBK saves the parts of a slot that stillBK learns, unless an import removed the slot meanwhile.
+// keepBK saves the parts of a slot that markBK learns, unless an import removed the slot meanwhile.
 func (a *App) keepBK(key string, s ImportedSlot) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -515,7 +515,7 @@ func TestStillBK(t *testing.T) {
 	// Changes made on the website since the import are kept.
 	game["notes"], game["progression_status"] = "nëw", "soft_bk"
 	start := time.Now().Add(-time.Second)
-	if err := a.stillBK(key); err != nil {
+	if err := a.markBK(key, ""); err != nil {
 		t.Fatal(err)
 	}
 	b := puts[0]
@@ -530,19 +530,32 @@ func TestStillBK(t *testing.T) {
 	// A refused update isn't shown as done.
 	before := view().Checked
 	code = http.StatusPreconditionFailed
-	if a.stillBK(key) == nil || view().Checked != before {
+	if a.markBK(key, "") == nil || view().Checked != before {
 		t.Fatal("a refused update was treated as saved")
 	}
 
 	// Nothing is sent for a slot someone else has taken, or one that isn't BK now.
 	puts, code = nil, http.StatusOK
 	game["effective_discord_username"] = "other"
-	if a.stillBK(key) == nil {
+	if a.markBK(key, "") == nil {
 		t.Fatal("updated someone else's slot")
 	}
 	game["effective_discord_username"], game["progression_status"] = "insaneau", "unblocked"
-	if a.stillBK(key) == nil || view().StillBK || len(puts) != 0 {
+	if a.markBK(key, "") == nil || view().StillBK || len(puts) != 0 {
 		t.Fatalf("a slot that isn't BK was updated: %+v", puts)
+	}
+
+	// Marking BK counts as a check and unblocking doesn't. Soft BK can be cleared too.
+	if err := a.markBK(key, "bk"); err != nil || !view().StillBK || puts[0]["progression_status"] != "bk" || puts[0]["last_checked"] != view().Checked || view().Checked == game["last_checked"] {
+		t.Fatalf("mark BK: %v %+v", err, puts)
+	}
+	game["progression_status"] = "soft_bk"
+	if err := a.markBK(key, "unblocked"); err != nil || view().StillBK || !view().CanMark || puts[1]["progression_status"] != "unblocked" || puts[1]["last_checked"] != game["last_checked"] || puts[1]["notes"] != "nëw" {
+		t.Fatalf("mark not BK: %v %+v", err, puts)
+	}
+	game["completion_status"] = "done"
+	if a.markBK(key, "bk") == nil || a.markBK(key, "go") == nil || view().CanMark || len(puts) != 2 {
+		t.Fatalf("a finished slot was updated: %+v", puts)
 	}
 	if got := asciiJSON([]byte(`"é😀"`)); got != `"\u00e9\ud83d\ude00"` {
 		t.Fatal(got)

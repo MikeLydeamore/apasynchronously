@@ -90,6 +90,7 @@ type asyncView struct {
 	Name     string     `json:"name"`
 	Notes    string     `json:"notes"`
 	Tracker  string     `json:"tracker"`
+	Password string     `json:"password"`
 	Suggest  string     `json:"suggest"` // async these patches probably belong to
 	Linked   bool       `json:"linked"`
 	Archived bool       `json:"archived"`
@@ -129,7 +130,7 @@ func (a *App) state() stateView {
 		}
 		g := &asyncView{ID: id, Slots: []slotView{}}
 		if m := a.data.Asyncs[id]; m != nil {
-			g.Name, g.Notes, g.Archived, g.Tracker = m.Name, m.Notes, m.Archived, m.Tracker
+			g.Name, g.Notes, g.Archived, g.Tracker, g.Password = m.Name, m.Notes, m.Archived, m.Tracker, m.Password
 		}
 		groups[id] = g
 		return g
@@ -386,6 +387,8 @@ func (a *App) apply(q action) error {
 		if err := a.importCheese(q.Value, q.Name); err != nil {
 			return err
 		}
+	case "asyncPassword":
+		async().Password = strings.TrimSpace(q.Value)
 	case "asyncServer":
 		addr := strings.TrimSpace(q.Value)
 		if _, _, err := net.SplitHostPort(addr); err != nil {

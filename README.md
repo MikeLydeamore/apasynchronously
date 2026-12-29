@@ -28,7 +28,11 @@ The app looks for a new version once a day when you open it. If there is one, **
 
 Some games also need an Archipelago client running beside them. **Launch game** opens both, and gives you the slot name and address to paste into the client. Kingdom Hearts and Kingdom Hearts 2 are set up for this, so for those choose the OpenKH Mod Manager as the program. Starcraft 2 only needs its client, so there is nothing to choose, and it connects by itself. For other games, fill in the client on the first launch or under **More**, then **Change game**.
 
-Your data is kept in `%APPDATA%\APAsynchronously\data.json`.
+## Rooms with a password
+
+Most rooms don't have one. If yours does, choose **Options**, then **Room password** on its async. It is used for Archipelago clients that **Launch game** opens beside a game, PopTracker and Autopelago. Games that start from a patch ask for it themselves.
+
+Your data, including any room passwords as plain text, is kept in `%APPDATA%\APAsynchronously\data.json`.
 
 ## Requests to servers
 

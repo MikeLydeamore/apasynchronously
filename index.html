@@ -174,7 +174,7 @@ function card(a,slots){
   const loose=a.id==='unsorted',edit=(what,props)=>el('input',{...props,onchange:e=>api({do:what,id:a.id,value:e.target.value})});
   const top=el('div',{className:'top'},loose?el('div',{className:'title',textContent:'Unsorted'}):edit('asyncName',{className:'title',value:a.name,placeholder:asyncName(a)+' (click to name)',aria:'Async name'}));
   top.style.setProperty('--c',asyncColour(a));
-  const items=[a.tracker&&['Update from CheeseTracker',()=>cheese(a.tracker,S.settings.discord)],!loose&&[a.archived?'Unarchive':'Archive',()=>api({do:'asyncArchive',id:a.id,on:!a.archived})],a.linked&&['Unlink patches',()=>api({do:'asyncUnlink',id:a.id})]].filter(Boolean);
+  const items=[a.tracker&&['Update from CheeseTracker',()=>cheese(a.tracker,S.settings.discord)],!loose&&[a.archived?'Unarchive':'Archive',()=>api({do:'asyncArchive',id:a.id,on:!a.archived})],!loose&&['Room password',()=>roomPassword(a)],a.linked&&['Unlink patches',()=>api({do:'asyncUnlink',id:a.id})]].filter(Boolean);
   if(items.length)top.append(el('button',{className:'b',textContent:'Options',aria:'Options for '+asyncName(a),onclick:e=>menu(e.currentTarget,items)}));
   const left=a.slots.filter(s=>!s.done).length,servers=new Set(a.slots.map(s=>s.server)),shared=servers.size===1&&a.slots.length>1?a.slots[0].server:'';
   const sub=el('div',{className:'sub'},el('span',{textContent:a.slots.length+(a.slots.length===1?' slot':' slots')+(left<a.slots.length?', '+left+' to finish':'')}));
@@ -210,6 +210,7 @@ async function markBK(s,value,button){
   if(await api({do:'markBK',id:s.key,value}))say(s.name+' is marked '+what+' on CheeseTracker.');
   else{if(button)button.disabled=false;api()}}
 function askServer(id,then){say('');ask('Which server is this async on?',[{key:'value',label:'Server address',placeholder:'archipelago.gg:12345'}],'Save',async v=>{if(await api({do:'asyncServer',id,value:v.value}))then()})}
+const roomPassword=a=>ask('Room password for '+asyncName(a),[{key:'value',label:'Password',value:a.password,help:'Used for every slot in this async. Most rooms have no password, so you can usually leave this empty. It is saved on this PC as plain text.'}],'Save',v=>api({do:'asyncPassword',id:a.id,...v}));
 async function launch(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}

@@ -23,15 +23,16 @@ func (a *App) launch(key string) error {
 	a.mu.Lock()
 	s, err := a.find(key)
 	launcher, dir := a.data.Settings.Launcher, a.data.Settings.OutputDir
-	target, client := a.data.Settings.GameApps[s.game], a.data.Settings.GameClients[s.game]
+	target, chosen := a.data.Settings.GameApps[s.game]
+	client := a.data.Settings.GameClients[s.game]
 	a.mu.Unlock()
 	if err != nil {
 		return err
 	}
 	file := s.file
 	if !isPatchExt(strings.ToLower(filepath.Ext(file))) {
-		if target != "" {
-			return a.openWithClient(launcher, target, client)
+		if target != "" || chosen && client != "" {
+			return a.openWithClient(s, launcher, target, client)
 		}
 		if file != "" || s.room == "" {
 			return needApp{s.game} // a mod zip, which the Launcher would try to host as a multiworld
@@ -62,21 +63,36 @@ func (a *App) launch(key string) error {
 	return a.openPatch(launcher, file)
 }
 
-// openWithClient opens a game's program and then its client, if it has one. The client is a name
+// openWithClient opens a game's program, if it has one, and then its client, if it has one. The client is a name
 // from the Archipelago Launcher, such as "KH2 Client", or a program, shortcut or URL.
-func (a *App) openWithClient(launcher, target, client string) error {
+func (a *App) openWithClient(s *slotInfo, launcher, target, client string) error {
 	byName := client != "" && !strings.ContainsAny(client, `/\`)
 	if st, err := os.Stat(launcher); byName && (err != nil || st.IsDir()) {
 		return errors.New("Archipelago Launcher wasn't found, so " + client + " can't start. Set its location in Settings.")
 	}
-	if err := a.openApp(target); err != nil || client == "" {
-		return err
+	if target != "" {
+		if err := a.openApp(target); err != nil {
+			return err
+		}
+	}
+	if client == "" {
+		return nil
 	}
 	var err error
 	if byName {
-		err = a.run(launcher, client)
+		args := []string{client}
+		if linkClients[client] {
+			a.refresh(s) // without an address the client still opens, and asks for one
+			if s.server != "" {
+				args = append(args, "archipelago://"+s.login())
+			}
+		}
+		err = a.run(launcher, args...)
 	} else {
 		err = a.openApp(client)
+	}
+	if err != nil && target == "" {
+		return fmt.Errorf("%s didn't open: %w", client, err)
 	}
 	if err != nil {
 		return fmt.Errorf("The game opened, but %s didn't: %w", client, err)
@@ -84,20 +100,26 @@ func (a *App) openWithClient(launcher, target, client string) error {
 	return nil
 }
 
-// connectText is what to paste into a client's server box. The Launcher can't pass an address to
-// every client, but they all accept the slot name in front of it. It is empty if no server is known.
-func (a *App) connectText(key string) (string, error) {
+// login is the slot name and address in the form that every client's server box accepts.
+func (s *slotInfo) login() string {
+	return strings.ReplaceAll(url.QueryEscape(s.name), "+", "%20") + "@" + s.server
+}
+
+// connectText is what to paste into a client's server box, for clients that can't be given an
+// address when they start. It is empty if no server is known. auto means the client has it already.
+func (a *App) connectText(key string) (text string, auto bool, err error) {
 	a.mu.Lock()
 	s, err := a.find(key)
+	auto = linkClients[a.data.Settings.GameClients[s.game]]
 	a.mu.Unlock()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	a.refresh(s) // the last known address is still worth showing
 	if s.server == "" {
-		return "", nil
+		return "", false, nil
 	}
-	return strings.ReplaceAll(url.QueryEscape(s.name), "+", "%20") + "@" + s.server, nil
+	return s.login(), auto, nil
 }
 
 // setPatchServer changes the server address in a patch and nothing else. The file keeps its name

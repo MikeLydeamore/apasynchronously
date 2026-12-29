@@ -15,16 +15,24 @@ type Settings struct {
 	Discord    string                  `json:"discord"`
 	OutputDir  string                  `json:"outputDir"`
 	Launcher   string                  `json:"launcher"`
-	GameApps   map[string]string       `json:"gameApps"` // game -> program, shortcut or URL, for games without a patch
+	GameApps   map[string]string       `json:"gameApps"` // game -> program, shortcut or URL, for games without a patch. "" means its client is all it needs.
 	// GameClients: game -> Archipelago client opened with its program. "" means the user wants none.
 	GameClients map[string]string `json:"gameClients"`
 }
 
-// knownClients are games that need a client from the Archipelago Launcher running beside them.
+// knownClients are games that need a client from the Archipelago Launcher running beside them,
+// or for clientOnly games, on its own.
 var knownClients = map[string]string{
 	"Kingdom Hearts":   "KH1 Client",
 	"Kingdom Hearts 2": "KH2 Client",
+	"Starcraft 2":      "Starcraft 2 Client",
 }
+
+var clientOnly = []string{"Starcraft 2"}
+
+// linkClients accept an archipelago:// link when they start, so they can connect by themselves.
+// Others fail to start if they are given one.
+var linkClients = map[string]bool{"Starcraft 2 Client": true}
 
 type Async struct {
 	Name     string `json:"name"`
@@ -80,6 +88,11 @@ func loadData(path string) (*Data, error) {
 	for game, client := range knownClients {
 		if _, set := d.Settings.GameClients[game]; !set {
 			d.Settings.GameClients[game] = client
+		}
+	}
+	for _, game := range clientOnly {
+		if _, set := d.Settings.GameApps[game]; !set {
+			d.Settings.GameApps[game] = ""
 		}
 	}
 	if d.Settings.Trackers == nil {

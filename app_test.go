@@ -638,7 +638,7 @@ func TestClientOpensBesideGame(t *testing.T) {
 	}
 	check("mods.exe")
 
-	if text, _, err := a.connectText("manual:kh"); err != nil || text != "Insane%20KH@archipelago.gg:12345" {
+	if text, _, err := a.connectText("manual:kh"); err != nil || text != "Insane%20KH:None@archipelago.gg:12345" {
 		t.Fatal(text, err)
 	}
 
@@ -707,7 +707,7 @@ func TestClientOnlyGame(t *testing.T) {
 	a.data.Asyncs["user:x"] = &Async{Name: "x", Server: "archipelago.gg:12345"}
 	a.data.Manual["manual:sc"] = &ManualSlot{Async: "user:x", Name: "Insane SC", Game: "Starcraft 2"}
 	a.data.Manual["manual:kh"] = &ManualSlot{Async: "user:x", Name: "KH", Game: "Kingdom Hearts 2"}
-	if err := a.launch("manual:sc"); err != nil || ran != "Starcraft 2 Client|archipelago://Insane%20SC@archipelago.gg:12345" {
+	if err := a.launch("manual:sc"); err != nil || ran != "Starcraft 2 Client|archipelago://Insane%20SC:None@archipelago.gg:12345" {
 		t.Fatal(ran, err)
 	}
 	if _, auto, err := a.connectText("manual:sc"); err != nil || !auto {
@@ -726,5 +726,18 @@ func TestClientOnlyGame(t *testing.T) {
 	}
 	if err := a.launch("manual:kh"); err != nil || ran != "KH2 Client" {
 		t.Fatal(ran, err)
+	}
+}
+
+// These were checked against Archipelago's own CommonClient, which reads the names back unchanged.
+func TestLoginEscapesNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"InsaneBDSC2":         "InsaneBDSC2",
+		"a@b:c/d?e#f%41+g[1]": "a%40b%3Ac%2Fd%3Fe%23f%2541%2Bg%5B1%5D",
+		"Zoë星":                "Zo%C3%AB%E6%98%9F",
+	} {
+		if got := (&slotInfo{name: name, server: "archipelago.gg:1"}).login(); got != want+":None@archipelago.gg:1" {
+			t.Error(got)
+		}
 	}
 }

@@ -37,7 +37,7 @@ Nothing runs in the background. Starting the app, refreshing it and leaving it o
 - **A sleeping room** gets one visit to its page, which wakes it, then up to three more checks over 20 seconds.
 - **A missing patch** is downloaded once and kept.
 - **CheeseTracker** is read once each time you add or update an async from it. **Still BK**, **Mark BK** and **Mark not BK** each read it once, so nothing else on the slot is overwritten, then send one update.
-- **GitHub** is asked for the latest version at most once a day, unless you choose **Check for updates**.
+- **GitHub** is asked for the latest version at most once a day, unless you choose **Check for updates** in Settings.
 
 ## Building
 

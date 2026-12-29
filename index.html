@@ -73,7 +73,7 @@ dialog h2{margin:0 0 16px;font:400 30px/1.1 var(--px)}dialog label{display:block
 dialog input,dialog select{display:block;width:100%;margin-top:5px;font-weight:400}
 dialog small{color:var(--dim);display:block;margin-top:5px;font-size:13.5px;font-weight:400}
 dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
-#about{max-width:1100px;margin:auto;padding:0 24px 30px;display:flex;gap:12px;align-items:center;justify-content:flex-end;color:#1d1b3a;color:light-dark(#1d1b3a,#f1effb)}
+#about{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}#about span{margin-right:auto}#about p{margin:0;flex-basis:100%;font-size:13.5px}#about .bad{color:var(--bad)}
 @media(max-width:940px){.slot{grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) auto}.slot .note{grid-column:2/-1;grid-row:2;margin:-8px 0 0 -8px;width:auto}}
 @media(max-width:780px){.slot{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:8px 12px}.slot .acts{grid-column:2/-1;grid-row:3;margin-left:-3px;flex-wrap:wrap}.slot .note{margin-top:0}}
 @media(max-width:560px){h1{font-size:34px;top:10px}main{padding-inline:14px}.bar{padding-inline:11px}.slot button.b{padding-inline:8px}.slot .acts{gap:3px}}
@@ -84,7 +84,6 @@ dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
 <button id="add" class="b go" aria-haspopup="menu">Add slots</button><button id="refresh" class="b">Refresh</button><button id="arch" class="b" aria-pressed="false" hidden>Show archived</button><button id="theme" class="b"></button><button id="settings" class="b">Settings</button><button id="update" class="b go" hidden></button>
 <input type="file" id="file" multiple hidden></div></header>
 <div id="msg" role="status"></div><main id="list"></main>
-<footer id="about"><span></span><button class="b">Check for updates</button></footer>
 <div id="menu" popover></div>
 <dialog id="dlg"><form method="dialog"></form></dialog>
 <script>
@@ -262,14 +261,23 @@ $('theme').onclick=()=>setTheme(night()?'light':'dark');matchMedia('(prefers-col
 // The app checks for a new version once a day, and installs it only when asked.
 let updating=false;
 function showUpdate(){
-  $('update').hidden=!S.update;$('update').textContent='Update to '+S.update;$('about').firstElementChild.textContent=S.version?'Version '+S.version:'Test build';
-  if(S.checkDue){S.checkDue=false;checkUpdate(false)}}
-async function checkUpdate(on){
+  $('update').hidden=!S.update;$('update').textContent='Update to '+S.update;
+  if(S.checkDue){S.checkDue=false;checkUpdate()}}
+// Returns what went wrong, if anything.
+async function checkUpdate(on=false){
   try{const r=await fetch('/api',{method:'POST',headers:{'X-Token':token},body:JSON.stringify({do:'checkUpdate',on})}),j=await r.json();
-    if(r.ok){S.update=j.update;showUpdate()}
-    if(on)say(r.ok?j.update?j.update+' is ready to install.':'You have the latest version.':j.error,!r.ok)}
-  catch(e){if(on)say("Couldn't check for updates.",true)}}
-$('about').lastElementChild.onclick=()=>{say('Checking for updates…',false,true);checkUpdate(true)};
+    if(!r.ok)return j.error;S.update=j.update;showUpdate()}
+  catch(e){return"Couldn't check for updates."}}
+// The version and Check for updates, at the bottom of Settings.
+function about(){
+  const note=el('p'),b=el('button',{type:'button',className:'b'});note.setAttribute('role','status');
+  const offer=()=>{b.textContent=S.update?'Update to '+S.update:'Check for updates';b.classList.toggle('go',!!S.update)};
+  b.onclick=async()=>{
+    if(S.update){$('dlg').close();return $('update').click()}
+    b.disabled=true;note.className='';note.textContent='Checking…';const bad=await checkUpdate(true);b.disabled=false;offer();
+    note.className=bad?'bad':'';note.textContent=bad||(S.update?S.update+' is ready to install. Unsaved changes here are lost when you update.':'You have the latest version.')};
+  offer();return el('div',{id:'about'},el('span',{textContent:S.version?'Version '+S.version:'Test build'}),b,note)}
+$('settings').addEventListener('click',()=>$('dlg').querySelector('footer').before(about()));
 $('update').onclick=async()=>{
   const b=$('update');b.disabled=true;say('Downloading '+S.update+'…',false,true);
   if(await api({do:'update'})){updating=true;say('Restarting to finish the update…',false,true)}else b.disabled=false};

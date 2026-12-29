@@ -55,7 +55,12 @@ type cheeseTracker struct {
 }
 
 func (a *App) getJSON(u string, v any) error {
-	r, err := a.http.Get(u)
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "APAsynchronously")
+	r, err := a.http.Do(req)
 	if err != nil {
 		return err
 	}
@@ -125,17 +130,12 @@ func (a *App) importCheese(link, user string) error {
 // fetchPatch downloads a slot's patch from its Archipelago room into the output folder.
 func (a *App) fetchPatch(dir string, s *slotInfo) (string, error) {
 	room, err := url.Parse(s.room)
-	if err != nil || room.Scheme != "https" || !reShortID.MatchString(path.Base(room.Path)) {
+	if err != nil || !reShortID.MatchString(path.Base(room.Path)) {
 		return "", errNoPatch
 	}
 	id := path.Base(room.Path)
-	var status struct {
-		Downloads []struct {
-			Slot     int    `json:"slot"`
-			Download string `json:"download"`
-		} `json:"downloads"`
-	}
-	if err := a.getJSON(room.ResolveReference(&url.URL{Path: "/api/room_status/" + id}).String(), &status); err != nil {
+	_, status, err := a.liveRoom(s.room)
+	if err != nil {
 		return "", err
 	}
 	for _, d := range status.Downloads {

@@ -35,7 +35,9 @@ type App struct {
 	openPatch func(launcher, patch string) error
 	openApp   func(target string) error
 	run       func(exe string, args ...string) error
-	wait      time.Duration // between checks on a room that is waking up
+	waits     []time.Duration // see wakeWaits
+	rooms     map[string]*room
+	roomsMu   sync.Mutex
 	http      *http.Client
 	cheese    string
 

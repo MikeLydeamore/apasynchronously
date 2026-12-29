@@ -18,6 +18,15 @@ One place to organise and start your [Archipelago](https://archipelago.gg) async
 
 Your data is kept in `%APPDATA%\APAsynchronously\data.json`.
 
+## Requests to Archipelago and CheeseTracker
+
+Nothing runs in the background. Starting the app, refreshing it and leaving it open contact no servers.
+
+- **Launching a slot** asks its room for the current port once. The answer is reused for two minutes for every slot in that room.
+- **A sleeping room** gets one visit to its page, which wakes it, then up to three more checks over 20 seconds.
+- **A missing patch** is downloaded once and kept.
+- **CheeseTracker** is read once each time you add or update an async from it.
+
 ## Building
 
 Needs [Go](https://go.dev) 1.22 or newer.

@@ -7,16 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
-	"time"
 )
 
 // GameTracker is how the user wants to track a game.
@@ -283,69 +279,18 @@ func (a *App) find(key string) (*slotInfo, error) {
 	return s, nil
 }
 
-// liveRoom returns a room's current address and slot names, waking the room if it has gone to sleep.
-func (a *App) liveRoom(room string) (addr string, names []string, err error) {
-	u, err := url.Parse(room)
-	if err != nil || u.Scheme != "https" || !reShortID.MatchString(path.Base(u.Path)) {
-		return "", nil, errors.New("unknown room address")
-	}
-	api := u.ResolveReference(&url.URL{Path: "/api/room_status/" + path.Base(u.Path)}).String()
-	asleep := false
-	status := func() error {
-		var s struct {
-			Port     int        `json:"last_port"`
-			Activity string     `json:"last_activity"`
-			Timeout  int        `json:"timeout"`
-			Players  [][]string `json:"players"`
-		}
-		if err := a.getJSON(api, &s); err != nil {
-			return err
-		}
-		addr, names = "", nil
-		if s.Port > 0 {
-			addr = net.JoinHostPort(u.Hostname(), strconv.Itoa(s.Port))
-		}
-		for _, p := range s.Players {
-			names = append(names, append(p, "")[0])
-		}
-		last, terr := http.ParseTime(s.Activity)
-		asleep = terr == nil && time.Since(last) > time.Duration(s.Timeout)*time.Second
-		return nil
-	}
-	if err := status(); err != nil || (addr != "" && !asleep) {
-		return addr, names, err
-	}
-	// Opening the room page is what starts a sleeping room.
-	r, err := a.http.Get(u.String())
-	if err != nil {
-		return addr, names, err
-	}
-	r.Body.Close()
-	for try := 0; try < 8; try++ {
-		time.Sleep(a.wait)
-		if err = status(); err != nil || addr == "" {
-			continue
-		}
-		if c, derr := net.DialTimeout("tcp", addr, 2*time.Second); derr == nil {
-			c.Close()
-			break
-		}
-	}
-	return addr, names, err
-}
-
 // refresh updates s, and the async's saved address, from its room.
 func (a *App) refresh(s *slotInfo) error {
 	if s.room == "" {
 		return nil
 	}
-	addr, names, err := a.liveRoom(s.room)
+	addr, status, err := a.liveRoom(s.room)
 	if err != nil {
 		return err
 	}
 	// CheeseTracker shows a slot's alias if it has one, but connecting needs the real name.
-	if s.player > 0 && s.player <= len(names) && names[s.player-1] != "" {
-		s.name = names[s.player-1]
+	if s.player > 0 && s.player <= len(status.Players) && len(status.Players[s.player-1]) > 0 {
+		s.name = status.Players[s.player-1][0]
 	}
 	if addr == "" {
 		return errors.New("the room has no address right now")

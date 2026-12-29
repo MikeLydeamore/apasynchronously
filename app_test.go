@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"archive/zip"
@@ -41,7 +43,7 @@ func newApp(t *testing.T) *App {
 	data.Settings.Launcher = filepath.Join(dir, "ArchipelagoLauncher.exe")
 	os.Mkdir(data.Settings.OutputDir, 0o755)
 	os.WriteFile(data.Settings.Launcher, nil, 0o755)
-	return &App{data: data, dataPath: filepath.Join(dir, "data.json"), token: "tok", host: "127.0.0.1:1", http: http.DefaultClient}
+	return &App{data: data, dataPath: filepath.Join(dir, "data.json"), token: "tok", host: "127.0.0.1:1", waits: []time.Duration{0, 0, 0}, http: http.DefaultClient}
 }
 
 func find(v stateView, id string) *asyncView {
@@ -406,5 +408,52 @@ func TestSetPatchServerKeepsEverythingElse(t *testing.T) {
 	os.WriteFile(bad, []byte("not a zip"), 0o644)
 	if b, _ := os.ReadFile(bad); setPatchServer(bad, "x:1") == nil || string(b) != "not a zip" {
 		t.Fatal("damaged a file it couldn't read")
+	}
+}
+
+func TestRoomIsAskedSparingly(t *testing.T) {
+	a := newApp(t)
+	var asked, opened atomic.Int32
+	activity := time.Now().UTC()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/room_status/"+room1, func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		// Port 1 never answers, so a waking room uses every check it is allowed.
+		fmt.Fprintf(w, `{"last_port":1,"last_activity":%q,"timeout":7200}`, activity.Format(http.TimeFormat))
+	})
+	mux.HandleFunc("/room/"+room1, func(http.ResponseWriter, *http.Request) { opened.Add(1) })
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	a.http = srv.Client()
+	link := srv.URL + "/room/" + room1
+
+	launchAll := func() {
+		var wg sync.WaitGroup
+		for i := 0; i < 20; i++ {
+			wg.Add(1)
+			go func() { defer wg.Done(); a.liveRoom(link) }()
+		}
+		wg.Wait()
+	}
+	launchAll()
+	if asked.Load() != 1 || opened.Load() != 0 {
+		t.Fatalf("awake: asked %d, opened %d", asked.Load(), opened.Load())
+	}
+	a.rooms, activity = nil, activity.Add(-3*time.Hour)
+	asked.Store(0)
+	launchAll()
+	if asked.Load() != 4 || opened.Load() != 1 {
+		t.Fatalf("asleep: asked %d, opened %d", asked.Load(), opened.Load())
+	}
+	a.rooms[link].fetched = time.Now().Add(-roomCacheTime)
+	a.liveRoom(link)
+	if asked.Load() == 4 {
+		t.Fatal("an old answer was reused")
+	}
+	a.state()
+	n := asked.Load()
+	a.state()
+	if asked.Load() != n {
+		t.Fatal("refreshing the window contacted the room")
 	}
 }

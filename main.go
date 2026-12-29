@@ -109,7 +109,7 @@ func main() {
 	}
 	app := &App{data: data, dataPath: path, token: randomID(), host: ln.Addr().String(),
 		openPatch: openPatch, openApp: openApp,
-		http: &http.Client{Timeout: 60 * time.Second}, cheese: cheeseURL, wait: 2 * time.Second,
+		http: &http.Client{Timeout: 60 * time.Second}, cheese: cheeseURL, waits: wakeWaits,
 		run: func(exe string, args ...string) error { return start(filepath.Dir(exe), exe, args...) }, lastSeen: time.Now().Add(time.Minute)}
 	url := "http://" + app.host + "/?t=" + app.token
 	os.MkdirAll(dir, 0o755)

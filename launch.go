@@ -36,7 +36,7 @@ func (a *App) launch(key string) error {
 			if err := a.locate(s); err != nil {
 				return err
 			}
-			link, err := autopelagoLink(target, s.server, s.name)
+			link, err := autopelagoLink(target, s.server, s.name, s.password)
 			if err != nil {
 				return err
 			}
@@ -85,7 +85,7 @@ func isWebLink(s string) bool {
 // autopelagoLink is the address that opens Autopelago connected to a slot. base is the link the user
 // chose, if any. One copied from Autopelago while it is set up also holds the page, speed, colours
 // and so on, which are kept. A plain link goes straight to the game.
-func autopelagoLink(base, server, slot string) (string, error) {
+func autopelagoLink(base, server, slot, password string) (string, error) {
 	if base == "" {
 		base = autopelagoURL
 	}
@@ -105,6 +105,10 @@ func autopelagoLink(base, server, slot string) (string, error) {
 	v.Set("h", host)
 	v.Set("p", port)
 	v.Set("s", slot)
+	if password != "" {
+		v.Del("W") // one that Autopelago encrypted
+		v.Set("w", password)
+	}
 	return site + "#" + page + "?" + strings.ReplaceAll(v.Encode(), "+", "%20"), nil
 }
 
@@ -146,10 +150,15 @@ func (a *App) openWithClient(s *slotInfo, launcher, target, client string) error
 }
 
 // login is the slot name and address in the form that every client's server box accepts.
-// They refuse a slot name without a password, so this has the same stand-in as the links on
-// Archipelago's room pages. Rooms with a password turn it down and the client asks for the real one.
+// They refuse a slot name without a password, so a room without one gets the same stand-in as the
+// links on Archipelago's room pages. The KH2 Client can't recover from a wrong password.
 func (s *slotInfo) login() string {
-	return strings.ReplaceAll(url.QueryEscape(s.name), "+", "%20") + ":None@" + s.server
+	password := s.password
+	if password == "" {
+		password = "None"
+	}
+	escape := func(t string) string { return strings.ReplaceAll(url.QueryEscape(t), "+", "%20") }
+	return escape(s.name) + ":" + escape(password) + "@" + s.server
 }
 
 // connectText is what to paste into a client's server box, for clients that can't be given an

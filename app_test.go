@@ -741,3 +741,41 @@ func TestLoginEscapesNames(t *testing.T) {
 		}
 	}
 }
+
+func TestRoomPassword(t *testing.T) {
+	a := newApp(t)
+	var ran []string
+	var opened string
+	a.openApp = func(s string) error { opened = s; return nil }
+	a.run = func(exe string, args ...string) error { ran = args; return nil }
+	a.data.Asyncs["user:x"] = &Async{Name: "x", Server: "archipelago.gg:12345"}
+	for key, game := range map[string]string{"sc": "Starcraft 2", "kh": "Kingdom Hearts 2", "au": "Autopelago"} {
+		a.data.Manual["manual:"+key] = &ManualSlot{Async: "user:x", Name: "Me", Game: game}
+	}
+	pop := filepath.Join(t.TempDir(), "poptracker.exe")
+	os.WriteFile(pop, nil, 0o755)
+	a.data.Settings.PopTracker = pop
+	a.data.Settings.Trackers["Starcraft 2"] = &GameTracker{Pack: "sc2"}
+
+	if err := a.apply(action{Do: "asyncPassword", ID: "user:x", Value: " p@s:s w/1 "}); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	if a.data, err = loadData(a.dataPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.launch("manual:sc"); err != nil || ran[1] != "archipelago://Me:p%40s%3As%20w%2F1@archipelago.gg:12345" {
+		t.Fatal(ran, err)
+	}
+	if text, _, err := a.connectText("manual:kh"); err != nil || text != "Me:p%40s%3As%20w%2F1@archipelago.gg:12345" {
+		t.Fatal(text, err)
+	}
+	if err := a.launchTracker("manual:sc"); err != nil || strings.Join(ran[len(ran)-2:], "|") != "--ap-password|p@s:s w/1" {
+		t.Fatal(ran, err)
+	}
+	// A password Autopelago encrypted earlier would otherwise still be in a copied link.
+	a.data.Settings.GameApps["Autopelago"] = "https://autopelago.app/#/game?W=old"
+	if err := a.launch("manual:au"); err != nil || opened != "https://autopelago.app/#/game?h=archipelago.gg&p=12345&s=Me&w=p%40s%3As%20w%2F1" {
+		t.Fatal(opened, err)
+	}
+}

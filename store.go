@@ -38,6 +38,8 @@ type Async struct {
 	Name     string `json:"name"`
 	Notes    string `json:"notes"`
 	Archived bool   `json:"archived"`
+	// Password is the room's, which every slot in it shares. Few rooms have one.
+	Password string `json:"password,omitempty"`
 
 	// Filled in from CheeseTracker.
 	Tracker string `json:"tracker,omitempty"`

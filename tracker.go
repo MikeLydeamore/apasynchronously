@@ -344,6 +344,8 @@ type slotInfo struct {
 	async  string
 	room   string // room page, when known
 	server string // last known address
+
+	password string // the room's, "" if it has none
 }
 
 func (a *App) find(key string) (*slotInfo, error) {
@@ -374,6 +376,7 @@ func (a *App) find(key string) (*slotInfo, error) {
 		return s, errors.New("That slot is no longer here. Refresh and try again.")
 	}
 	if as := a.data.Asyncs[s.async]; as != nil {
+		s.password = as.Password
 		if as.Room != "" {
 			s.room = as.Room
 		}
@@ -453,5 +456,9 @@ func (a *App) launchTracker(key string) error {
 	if how.Version != "" { // PopTracker opens the newest one if this has been removed
 		args = append(args, "--pack-version", how.Version)
 	}
-	return a.run(exe, append(args, "--ap-host", s.server, "--ap-slot", s.name)...)
+	args = append(args, "--ap-host", s.server, "--ap-slot", s.name)
+	if s.password != "" {
+		args = append(args, "--ap-password", s.password)
+	}
+	return a.run(exe, args...)
 }

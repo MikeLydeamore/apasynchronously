@@ -53,6 +53,8 @@ go test ./...
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w" -o APAsynchronously.exe .
 ```
 
+The icon is `icon.ico`. Go puts it in the program from `icon_windows_amd64.syso`, so after changing it, run `go run github.com/akavel/rsrc@v0.10.2 -ico icon.ico -arch amd64 -o icon_windows_amd64.syso`.
+
 GitHub tests and builds every push. The app from each build is under **Artifacts** on its page in the [Actions tab](https://github.com/MikeLydeamore/apasynchronously/actions).
 
 To publish a version, [draft a release](https://github.com/MikeLydeamore/apasynchronously/releases/new) with a new tag that starts with `v`, such as `v1.0.0`. The zip is added to the release a few minutes after you publish it, and installed copies offer the update after that. Copies ignore pre-releases and tags that aren't plain version numbers. Pushing the tag with git works too.

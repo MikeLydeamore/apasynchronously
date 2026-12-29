@@ -146,8 +146,10 @@ func (a *App) openWithClient(s *slotInfo, launcher, target, client string) error
 }
 
 // login is the slot name and address in the form that every client's server box accepts.
+// They refuse a slot name without a password, so this has the same stand-in as the links on
+// Archipelago's room pages. Rooms with a password turn it down and the client asks for the real one.
 func (s *slotInfo) login() string {
-	return strings.ReplaceAll(url.QueryEscape(s.name), "+", "%20") + "@" + s.server
+	return strings.ReplaceAll(url.QueryEscape(s.name), "+", "%20") + ":None@" + s.server
 }
 
 // connectText is what to paste into a client's server box, for clients that can't be given an

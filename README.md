@@ -21,6 +21,8 @@ Download the zip from the latest [release](https://github.com/MikeLydeamore/apas
 - **CheeseTracker:** choose **From CheeseTracker**, then paste the link and the Discord name you claim slots with. If a host sent you patches separately, the app asks you to confirm which async they belong to.
 - **By hand:** for games without either. The first launch asks which program, shortcut or Steam link starts the game.
 
+Some games also need an Archipelago client running beside them. **Launch game** opens both, and gives you the slot name and address to paste into the client. Kingdom Hearts and Kingdom Hearts 2 are set up for this, so for those choose the OpenKH Mod Manager as the program. For other games, fill in the client on the first launch or under **More**, then **Change game**.
+
 Your data is kept in `%APPDATA%\APAsynchronously\data.json`.
 
 ## Requests to Archipelago and CheeseTracker

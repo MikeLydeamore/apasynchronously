@@ -477,3 +477,52 @@ func TestThemeIsInThePage(t *testing.T) {
 		}
 	}
 }
+
+func TestClientOpensBesideGame(t *testing.T) {
+	a := newApp(t)
+	var opened []string
+	a.openApp = func(s string) error { opened = append(opened, s); return nil }
+	a.run = func(exe string, args ...string) error {
+		opened = append(opened, filepath.Base(exe)+" "+strings.Join(args, "|"))
+		return nil
+	}
+	a.data.Asyncs["user:x"] = &Async{Name: "x", Server: "archipelago.gg:12345"}
+	a.data.Manual["manual:kh"] = &ManualSlot{Async: "user:x", Name: "Insane KH", Game: "Kingdom Hearts 2"}
+	check := func(want ...string) {
+		t.Helper()
+		opened = nil
+		if err := a.launch("manual:kh"); err != nil || strings.Join(opened, ",") != strings.Join(want, ",") {
+			t.Fatal(opened, err)
+		}
+	}
+	set := func(client *string) {
+		a.apply(action{Do: "gameApp", Game: "Kingdom Hearts 2", Value: "mods.exe", Client: client})
+	}
+	set(nil)
+	check("mods.exe", "ArchipelagoLauncher.exe KH2 Client")
+	own := `"C:\KH\client.exe"`
+	set(&own)
+	check("mods.exe", `C:\KH\client.exe`)
+
+	// Turning the client off lasts after a restart.
+	none := ""
+	set(&none)
+	var err error
+	if a.data, err = loadData(a.dataPath); err != nil {
+		t.Fatal(err)
+	}
+	check("mods.exe")
+
+	if text, err := a.connectText("manual:kh"); err != nil || text != "Insane%20KH@archipelago.gg:12345" {
+		t.Fatal(text, err)
+	}
+
+	// Without the Launcher, nothing half-opens.
+	name := "KH2 Client"
+	set(&name)
+	os.Remove(a.data.Settings.Launcher)
+	opened = nil
+	if a.launch("manual:kh") == nil || opened != nil {
+		t.Fatal("opened the game without its client", opened)
+	}
+}

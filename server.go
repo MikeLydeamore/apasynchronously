@@ -26,6 +26,11 @@ var indexHTML []byte
 //go:embed font/jersey-15.woff2
 var fontWOFF2 []byte
 
+// The window's icon. The program file has the same one, from icon_windows_amd64.syso.
+//
+//go:embed icon.ico
+var iconICO []byte
+
 const unsorted = "unsorted"
 
 type App struct {
@@ -457,6 +462,14 @@ func (a *App) handler() http.Handler {
 		}
 		w.Header().Set("Content-Type", "font/woff2")
 		w.Write(fontWOFF2)
+	})
+	mux.HandleFunc("/icon.ico", func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != a.host {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/x-icon")
+		w.Write(iconICO)
 	})
 	mux.HandleFunc("/api", func(w http.ResponseWriter, r *http.Request) {
 		if !a.authorised(r, r.Header.Get("X-Token")) {

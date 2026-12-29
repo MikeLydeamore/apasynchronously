@@ -27,6 +27,8 @@ button.go{background:var(--go);color:var(--dark);box-shadow:0 -3px var(--edge),0
 button.go:hover{background:var(--gohi)}
 button.bk{font-size:17px;padding:4px 8px 5px;margin:6px 3px 3px}button.b:disabled{opacity:.6;cursor:default}
 button.b:active{transform:translateY(2px)}
+/* The frame is clickable too, and stays under the pointer when the button moves down. */
+button.b{position:relative}button.b::after{content:"";position:absolute;inset:-3px}button.b:active::after{top:-5px}
 input:not([type=checkbox]),select{background:var(--well);border:0;border-radius:0;padding:8px 10px}
 input::placeholder{color:var(--dim);opacity:1}
 #scene{position:relative;height:148px;overflow:hidden}
@@ -147,7 +149,15 @@ function asyncColour(a){
   const used=new Set();for(const b of S.asyncs.filter(b=>b.id!=='unsorted'&&!b.archived).map(b=>b.id).sort()){
     if(used.size===6)used.clear();let i=hash(b)%6;while(used.has(i))i=(i+1)%6;used.add(i);if(b===a.id)return COLOURS[i]}
   return colour(a.id)}
+// A redraw replaces the buttons, and a click only counts if its button is still there on release.
+// So a redraw that arrives while the mouse is down waits until the click has gone through.
+let pressed=false,waiting=false;
+function release(){pressed=false;if(waiting)setTimeout(()=>{if(waiting&&!pressed)draw()})}
+addEventListener('pointerdown',e=>{pressed=e.button===0},true);
+for(const t of['pointerup','pointercancel','blur'])addEventListener(t,e=>{if(t!=='blur'||e.target===window)release()},true);
+addEventListener('pointermove',e=>{if(pressed&&!e.buttons)release()},true);
 function draw(){
+  if(waiting=pressed)return;
   const q=$('q').value.trim().toLowerCase(),out=[];
   if(S.scanError)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:"Can't read the output folder. Check its location in Settings. ("+S.scanError+')'})));
   else if(!S.launcherOK)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:"Archipelago Launcher wasn't found, so games can't start yet. Set its location in Settings."})));

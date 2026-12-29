@@ -35,6 +35,7 @@ type ImportedSlot struct {
 	Done   int    `json:"checksDone"`
 	Total  int    `json:"checksTotal"`
 	Status string `json:"status"`
+	Active string `json:"lastActivity,omitempty"` // RFC 3339, or empty if the slot has never been active
 }
 
 type cheeseTracker struct {
@@ -49,6 +50,7 @@ type cheeseTracker struct {
 		Done      int    `json:"checks_done"`
 		Total     int    `json:"checks_total"`
 		Status    string `json:"completion_status"`
+		Active    string `json:"last_activity"`
 		Claimed   string `json:"effective_discord_username"`
 		ClaimedBy string `json:"discord_username"`
 	} `json:"games"`
@@ -96,7 +98,7 @@ func (a *App) importCheese(link, user string) error {
 	for _, g := range t.Games {
 		if strings.EqualFold(g.Claimed, user) || strings.EqualFold(g.ClaimedBy, user) {
 			slots[mw+"/P"+strconv.Itoa(g.Position)] = &ImportedSlot{Async: id, Player: g.Position,
-				Name: g.Name, Game: g.Game, Done: g.Done, Total: g.Total, Status: g.Status}
+				Name: g.Name, Game: g.Game, Done: g.Done, Total: g.Total, Status: g.Status, Active: g.Active}
 		}
 	}
 	if len(slots) == 0 {

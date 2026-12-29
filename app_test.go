@@ -176,7 +176,7 @@ func TestCheeseImportAndPatchDownload(t *testing.T) {
 	mux.HandleFunc("/api/tracker/"+room2, func(w http.ResponseWriter, r *http.Request) {
 		game := func(pos int, name, game, by string) map[string]any {
 			return map[string]any{"position": pos, "name": name, "game": game, "checks_done": 5, "checks_total": 9,
-				"completion_status": "incomplete", "effective_discord_username": by}
+				"completion_status": "incomplete", "effective_discord_username": by, "last_activity": map[int]any{1: "2026-12-09T08:11:40.668543Z"}[pos]}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"title": "Birthday", "room_link": srv.URL + "/room/" + room1,
 			"room_host": "archipelago.gg", "last_port": 52405, "games": []any{
@@ -200,6 +200,9 @@ func TestCheeseImportAndPatchDownload(t *testing.T) {
 	g := find(a.state(), "mw:"+room1)
 	if g == nil || g.Name != "Birthday" || len(g.Slots) != 2 || g.Slots[0].Total != 9 {
 		t.Fatalf("%+v", g)
+	}
+	if g.Slots[0].Active != "2026-12-09T08:11:40.668543Z" || g.Slots[1].Active != "" {
+		t.Fatalf("last activity: %+v", g.Slots)
 	}
 	if _, ok := a.launch(room1 + "/P2").(needApp); !ok {
 		t.Fatal("a game without a patch should ask how it starts")

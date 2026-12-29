@@ -163,6 +163,8 @@ function card(a,slots){
   else sub.append(edit('asyncNotes',{value:a.notes,placeholder:'Add notes',aria:'Async notes'}));
   if(a.suggest){const to=S.asyncs.find(b=>b.id===a.suggest);if(to)sub.append(el('span',{textContent:'These look like your slots in '+asyncName(to)+'.'}),el('button',{className:'b',textContent:'Yes, same async',onclick:()=>api({do:'asyncSame',id:a.id,async:to.id})}))}
   top.append(sub);return el('section',{className:'box'},top,...slots.map(s=>row(a,s,!shared)))}
+const ago=t=>{const m=Math.max(0,Date.now()-t)/6e4,f=(n,u)=>new Intl.RelativeTimeFormat('en',{numeric:'always'}).format(-Math.floor(n),u);
+  return m<1?'just now':m<60?f(m,'minute'):m<1440?f(m/60,'hour'):m<43200?f(m/1440,'day'):m<525600?f(m/43200,'month'):f(m/525600,'year')};
 function row(a,s,showServer){
   const others=S.asyncs.filter(b=>b.id!==a.id&&b.id!=='unsorted').map(b=>[b.id,asyncName(b)]);
   const more=()=>[[s.done?'Mark not done':'Mark done',()=>api({do:'slotDone',id:s.key,on:!s.done})],
@@ -173,6 +175,8 @@ function row(a,s,showServer){
   const checks=el('div');
   if(s.total){const fill=el('i');fill.style.width=Math.min(100,s.checks/s.total*100)+'%';const m=el('div',{className:'meter'},fill);m.setAttribute('aria-hidden','true');
     checks.append(m,el('div',{className:'small',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')}))}
+  const active=Date.parse(s.lastActivity);
+  if(active)checks.append(el('div',{className:'small',textContent:'Active '+ago(active),title:'Last activity '+new Date(active).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', as of your last update from CheeseTracker'}));
   return el('div',{className:'slot'+(s.done?' done':'')},sprite(s.game),
     el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small',textContent:[s.game,s.player?'P'+s.player:'',showServer?s.server:''].filter(Boolean).join(' · ')})),
     checks,el('input',{className:'note',value:s.notes,title:s.notes,placeholder:'Add notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),

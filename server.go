@@ -70,6 +70,7 @@ type slotView struct {
 	Status string `json:"status"`
 	Checks int    `json:"checks"`
 	Total  int    `json:"total"`
+	Active string `json:"lastActivity"`
 	// ByApp: the slot starts through the program chosen for its game, not a patch.
 	ByApp bool `json:"byApp"`
 }
@@ -257,7 +258,7 @@ func (a *App) addProgress(s *slotView) {
 	if i == nil {
 		return
 	}
-	s.Checks, s.Total, s.Status, s.Game, s.Name = i.Done, i.Total, i.Status, i.Game, i.Name
+	s.Checks, s.Total, s.Status, s.Active, s.Game, s.Name = i.Done, i.Total, i.Status, i.Active, i.Game, i.Name
 	if as := a.data.Asyncs[i.Async]; as != nil && as.Server != "" {
 		s.Server = as.Server // the port in an old patch may be out of date
 	}

@@ -1,6 +1,11 @@
 package main
 
 import (
+	"fmt"
+	"io"
+	"net"
+	"time"
+
 	"archive/zip"
 	"encoding/json"
 	"net/http"
@@ -97,7 +102,7 @@ func TestSameNameStaysSeparate(t *testing.T) {
 	var opened string
 	a.openPatch = func(_, p string) error { opened = p; return nil }
 	for _, r := range []string{room1, room2} {
-		if err := a.apply(action{Do: "launch", ID: r + "/P3"}); err != nil || !strings.Contains(opened, r) {
+		if err := a.launch(r + "/P3"); err != nil || !strings.Contains(opened, r) {
 			t.Fatalf("launched %q, %v", opened, err)
 		}
 	}
@@ -123,13 +128,13 @@ func TestManualSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := a.state().Asyncs[0].Slots[0].Key
-	if a.apply(action{Do: "launch", ID: key}) == nil {
+	if a.launch(key) == nil {
 		t.Fatal("launched without a program")
 	}
 	a.apply(action{Do: "gameApp", Game: "TUNIC", Value: `"C:\Games\Tunic.exe"`})
 	var opened string
 	a.openApp = func(s string) error { opened = s; return nil }
-	if err := a.apply(action{Do: "launch", ID: key}); err != nil || opened != `C:\Games\Tunic.exe` {
+	if err := a.launch(key); err != nil || opened != `C:\Games\Tunic.exe` {
 		t.Fatal(opened, err)
 	}
 }
@@ -194,12 +199,12 @@ func TestCheeseImportAndPatchDownload(t *testing.T) {
 	if g == nil || g.Name != "Birthday" || len(g.Slots) != 2 || g.Slots[0].Total != 9 {
 		t.Fatalf("%+v", g)
 	}
-	if _, ok := a.apply(action{Do: "launch", ID: room1 + "/P2"}).(needApp); !ok {
+	if _, ok := a.launch(room1 + "/P2").(needApp); !ok {
 		t.Fatal("a game without a patch should ask how it starts")
 	}
 	var opened string
 	a.openPatch = func(_, p string) error { opened = p; return nil }
-	if err := a.apply(action{Do: "launch", ID: room1 + "/P1"}); err != nil || filepath.Dir(opened) != a.data.Settings.OutputDir {
+	if err := a.launch(room1 + "/P1"); err != nil || filepath.Dir(opened) != a.data.Settings.OutputDir {
 		t.Fatal(opened, err)
 	}
 	a.apply(action{Do: "asyncName", ID: "mw:" + room1, Value: "Mine"})
@@ -216,13 +221,13 @@ func TestCheeseImportAndPatchDownload(t *testing.T) {
 func TestSavePatch(t *testing.T) {
 	a := newApp(t)
 	for i, want := range []string{"x.apemerald", "x (1).apemerald"} {
-		p, err := a.savePatch(`..\..\x.apemerald`, strings.NewReader(strings.Repeat("a", i)))
+		p, err := savePatch(a.data.Settings.OutputDir, `..\..\x.apemerald`, strings.NewReader(strings.Repeat("a", i)))
 		if err != nil || p != filepath.Join(a.data.Settings.OutputDir, want) {
 			t.Fatal(p, err)
 		}
 	}
 	for _, bad := range []string{"evil.exe", "multi.zip"} {
-		if _, err := a.savePatch(bad, strings.NewReader("a")); err == nil {
+		if _, err := savePatch(a.data.Settings.OutputDir, bad, strings.NewReader("a")); err == nil {
 			t.Error("accepted", bad)
 		}
 	}
@@ -235,7 +240,7 @@ func TestZipIsNeverOpenedWithLauncher(t *testing.T) {
 	a := newApp(t)
 	patch(t, a.data.Settings.OutputDir, "AP_"+room1+"_P3_KH.zip", "Kingdom Hearts 2", "KH", 3, "")
 	a.state()
-	if _, ok := a.apply(action{Do: "launch", ID: room1 + "/P3"}).(needApp); !ok {
+	if _, ok := a.launch(room1 + "/P3").(needApp); !ok {
 		t.Fatal("zip should ask how the game starts")
 	}
 }
@@ -262,11 +267,144 @@ func TestHostPatchLinksOnlyAfterConfirmation(t *testing.T) {
 	}
 	var opened string
 	a.openPatch = func(_, p string) error { opened = p; return nil }
-	if err := a.apply(action{Do: "launch", ID: room1 + "/P5"}); err != nil || !strings.Contains(opened, "AP_111_") {
+	if err := a.launch(room1 + "/P5"); err != nil || !strings.Contains(opened, "AP_111_") {
 		t.Fatal(opened, err)
 	}
 	a.apply(action{Do: "asyncUnlink", ID: target})
 	if find(a.state(), "mw:111") == nil {
 		t.Fatal("unlink did not restore the group")
+	}
+}
+
+func writePack(t *testing.T, dir, name, manifest string) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(dir, name), 0o755)
+	if err := os.WriteFile(filepath.Join(dir, name, "manifest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListPacks(t *testing.T) {
+	dir := t.TempDir()
+	writePack(t, dir, "crystal", "\ufeff"+`{ // comment
+		"name":"Crystal // AP", "game_name":"Pokémon Crystal", "package_uid":"crys", /* x */
+		"variants":{"map":{"display_name":"Map","flags":["ap",]},"plain":{"display_name":"Plain","flags":[]},}, }`)
+	writePack(t, dir, "tunic", `{"name":"Tunic","game_name":"TUNIC","package_uid":"tun"}`)
+	os.WriteFile(filepath.Join(dir, "junk.zip"), []byte("x"), 0o644)
+	got, likely := packsFor("Pokemon Crystal", listPacks([]string{dir, dir, "missing"}))
+	if len(got) != 2 || likely != 1 || got[0].Pack != "crys" || got[0].Variant != "map" || got[0].Label != "Crystal // AP: Map" {
+		t.Fatalf("%d %+v", likely, got)
+	}
+}
+
+func TestLaunchTracker(t *testing.T) {
+	a := newApp(t)
+	exe := filepath.Join(filepath.Dir(a.dataPath), "poptracker.exe")
+	os.WriteFile(exe, nil, 0o755)
+	var ran []string
+	a.run = func(e string, args ...string) error { ran = append([]string{e}, args...); return nil }
+
+	// A sleeping room whose port changes when it wakes.
+	live, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	_, port, _ := net.SplitHostPort(live.Addr().String())
+	awake := false
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/room_status/"+room1, func(w http.ResponseWriter, r *http.Request) {
+		if awake {
+			fmt.Fprintf(w, `{"last_port":%s,"last_activity":%q,"timeout":7200,"players":[["A","g"],["B","g"],["C","g"],["D","g"],["Real Name","g"]]}`, port, time.Now().UTC().Format(http.TimeFormat))
+		} else {
+			fmt.Fprintf(w, `{"last_port":1,"last_activity":%q,"timeout":7200}`, time.Now().Add(-3*time.Hour).UTC().Format(http.TimeFormat))
+		}
+	})
+	mux.HandleFunc("/room/"+room1, func(w http.ResponseWriter, r *http.Request) { awake = true })
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	a.http = srv.Client()
+
+	id := "mw:" + room1
+	a.data.Asyncs[id] = &Async{Tracker: room2, Room: srv.URL + "/room/" + room1, Server: "127.0.0.1:1"}
+	a.data.Imported[room1+"/P5"] = &ImportedSlot{Async: id, Player: 5, Name: "Alias (Real Name)", Game: "Pokemon Crystal"}
+	a.state()
+
+	if _, ok := a.launchTracker(room1 + "/P5").(needSetup); !ok {
+		t.Fatal("should ask for a tracker first")
+	}
+	if a.apply(action{Do: "popTracker", Value: "/nowhere"}) == nil {
+		t.Fatal("accepted a missing PopTracker")
+	}
+	a.apply(action{Do: "popTracker", Value: filepath.Dir(exe)}) // the folder is enough
+	if err := a.apply(action{Do: "gameTracker", Game: "Pokemon Crystal", Pack: "crys", Variant: "map"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.launchTracker(room1 + "/P5"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{exe, "--load-pack", "crys", "--pack-variant", "map", "--ap-host", "127.0.0.1:" + port, "--ap-slot", "Real Name"}
+	if strings.Join(ran, "|") != strings.Join(want, "|") || a.data.Asyncs[id].Server != "127.0.0.1:"+port {
+		t.Fatalf("%q", ran)
+	}
+
+	// Launching the game puts the new port in the patch, under the same filename so saves still match.
+	old := filepath.Join(a.data.Settings.OutputDir, "P5_x_"+room1+".apcrystal")
+	patch(t, filepath.Dir(old), filepath.Base(old), "Pokemon Crystal", "Real Name", 5, "127.0.0.1:1")
+	a.state()
+	var opened string
+	a.openPatch = func(_, p string) error { opened = p; return nil }
+	if err := a.launch(room1 + "/P5"); err != nil || opened != old || *readManifest(old).Server != "127.0.0.1:"+port {
+		t.Fatal(opened, err)
+	}
+
+	// A patch generated locally has no server until the user gives one.
+	patch(t, a.data.Settings.OutputDir, "AP_111_P5_Any.apcrystal", "Pokemon Crystal", "Any", 5, "")
+	a.state()
+	n, ok := a.launchTracker("111/P5").(needServer)
+	if !ok || n.async != "mw:111" {
+		t.Fatal("should ask for the server")
+	}
+	if a.apply(action{Do: "asyncServer", ID: n.async, Value: "nonsense"}) == nil {
+		t.Fatal("accepted an address without a port")
+	}
+	a.apply(action{Do: "asyncServer", ID: n.async, Value: "localhost:38281"})
+	if err := a.launchTracker("111/P5"); err != nil || ran[6] != "localhost:38281" {
+		t.Fatal(ran, err)
+	}
+}
+
+func TestSetPatchServerKeepsEverythingElse(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "p.apx")
+	f, _ := os.Create(file)
+	z := zip.NewWriter(f)
+	w, _ := z.Create("delta.bsdiff4")
+	w.Write([]byte("patch data"))
+	w, _ = z.Create("archipelago.json")
+	w.Write([]byte(`{"server":null,"player":3,"base_checksum":"abc","big":12345678901234567890,"procedure":[["x",["y"]]]}`))
+	z.Close()
+	f.Close()
+	when := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+	os.Chtimes(file, when, when)
+	if err := setPatchServer(file, "archipelago.gg:5"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.OpenReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	read := func(n string) string { f, _ := r.Open(n); b, _ := io.ReadAll(f); return string(b) }
+	if len(r.File) != 2 || read("delta.bsdiff4") != "patch data" ||
+		read("archipelago.json") != `{"base_checksum":"abc","big":12345678901234567890,"player":3,"procedure":[["x",["y"]]],"server":"archipelago.gg:5"}` {
+		t.Fatal(read("archipelago.json"))
+	}
+	if st, _ := os.Stat(file); !st.ModTime().Equal(when) {
+		t.Fatal("modified time changed")
+	}
+	bad := filepath.Join(t.TempDir(), "bad.apx")
+	os.WriteFile(bad, []byte("not a zip"), 0o644)
+	if b, _ := os.ReadFile(bad); setPatchServer(bad, "x:1") == nil || string(b) != "not a zip" {
+		t.Fatal("damaged a file it couldn't read")
 	}
 }

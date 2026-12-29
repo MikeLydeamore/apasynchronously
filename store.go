@@ -9,10 +9,12 @@ import (
 )
 
 type Settings struct {
-	Discord   string            `json:"discord"`
-	OutputDir string            `json:"outputDir"`
-	Launcher  string            `json:"launcher"`
-	GameApps  map[string]string `json:"gameApps"` // game -> program, shortcut or URL, for games without a patch
+	PopTracker string                  `json:"popTracker"`
+	Trackers   map[string]*GameTracker `json:"trackers"` // game -> tracker
+	Discord    string                  `json:"discord"`
+	OutputDir  string                  `json:"outputDir"`
+	Launcher   string                  `json:"launcher"`
+	GameApps   map[string]string       `json:"gameApps"` // game -> program, shortcut or URL, for games without a patch
 }
 
 type Async struct {
@@ -61,6 +63,9 @@ func loadData(path string) (*Data, error) {
 	}
 	if d.Settings.GameApps == nil {
 		d.Settings.GameApps = map[string]string{}
+	}
+	if d.Settings.Trackers == nil {
+		d.Settings.Trackers = map[string]*GameTracker{}
 	}
 	if d.Asyncs == nil {
 		d.Asyncs = map[string]*Async{}

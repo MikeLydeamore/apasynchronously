@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,6 +34,8 @@ type App struct {
 
 	openPatch func(launcher, patch string) error
 	openApp   func(target string) error
+	run       func(exe string, args ...string) error
+	wait      time.Duration // between checks on a room that is waking up
 	http      *http.Client
 	cheese    string
 
@@ -263,8 +266,11 @@ type action struct {
 	Game  string `json:"game"`
 	On    bool   `json:"on"`
 
-	OutputDir string `json:"outputDir"`
-	Launcher  string `json:"launcher"`
+	Pack       string  `json:"pack"`
+	Variant    string  `json:"variant"`
+	PopTracker *string `json:"popTracker"`
+	OutputDir  string  `json:"outputDir"`
+	Launcher   string  `json:"launcher"`
 }
 
 // cleanPath accepts paths pasted from Explorer's "Copy as path", which adds quotes.
@@ -287,6 +293,9 @@ func (a *App) apply(q action) error {
 	case "settings":
 		a.data.Settings.OutputDir = cleanPath(q.OutputDir)
 		a.data.Settings.Launcher = cleanPath(q.Launcher)
+		if err := a.setPopTracker(q.PopTracker); err != nil {
+			return err
+		}
 	case "asyncName":
 		async().Name = strings.TrimSpace(q.Value)
 	case "asyncNotes":
@@ -336,58 +345,37 @@ func (a *App) apply(q action) error {
 		if err := a.importCheese(q.Value, q.Name); err != nil {
 			return err
 		}
-	case "launch":
-		return a.launch(q.ID)
+	case "asyncServer":
+		addr := strings.TrimSpace(q.Value)
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return errors.New("Enter the address with its port, like archipelago.gg:12345.")
+		}
+		async().Server = addr
+	case "popTracker":
+		if err := a.setPopTracker(&q.Value); err != nil {
+			return err
+		}
+	case "gameTracker":
+		a.data.Settings.Trackers[q.Game] = &GameTracker{Pack: q.Pack, Variant: q.Variant, Target: cleanPath(q.Value)}
 	default:
 		return fmt.Errorf("unknown action %q", q.Do)
 	}
 	return a.data.save(a.dataPath)
 }
 
-// needApp tells the window to ask how a game starts.
-type needApp struct{ game string }
-
-func (e needApp) Error() string { return "Choose how to start " + e.game + " first." }
-
-func (a *App) launch(key string) error {
-	p, imported := a.patches[key], a.data.Imported[key]
-	if p != nil && p.launchable() {
-		return a.launchPatch(p.Path)
+func (a *App) setPopTracker(p *string) error {
+	if p == nil {
+		return nil
 	}
-	game := ""
-	switch {
-	case imported != nil:
-		game = imported.Game
-	case p != nil:
-		game = p.Game
-	case a.data.Manual[key] != nil:
-		game = a.data.Manual[key].Game
-	default:
-		return errors.New("That patch is no longer in the output folder. Refresh and try again.")
+	exe := cleanPath(*p)
+	if st, err := os.Stat(exe); err == nil && st.IsDir() {
+		exe = filepath.Join(exe, "poptracker.exe")
 	}
-	if target := a.data.Settings.GameApps[game]; target != "" {
-		return a.openApp(target)
+	if _, err := os.Stat(exe); exe != "" && err != nil {
+		return errors.New("PopTracker wasn't found at that location.")
 	}
-	if imported != nil && p == nil {
-		file, err := a.fetchPatch(key, imported)
-		if err == nil {
-			return a.launchPatch(file)
-		}
-		if !errors.Is(err, errNoPatch) {
-			return fmt.Errorf("Couldn't download the patch: %w", err)
-		}
-	}
-	return needApp{game}
-}
-
-func (a *App) launchPatch(file string) error {
-	if _, err := os.Stat(file); err != nil {
-		return fmt.Errorf("Can't open the patch: %w", err)
-	}
-	if st, err := os.Stat(a.data.Settings.Launcher); err != nil || st.IsDir() {
-		return errors.New("Archipelago Launcher wasn't found. Set its location in Settings.")
-	}
-	return a.openPatch(a.data.Settings.Launcher, file)
+	a.data.Settings.PopTracker = exe
+	return nil
 }
 
 func (a *App) authorised(r *http.Request, token string) bool {
@@ -419,24 +407,46 @@ func (a *App) handler() http.Handler {
 			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
-		a.mu.Lock()
-		defer a.mu.Unlock()
 		if r.Method == http.MethodPost {
 			var q action
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&q); err != nil {
-				reply(w, 400, map[string]string{"error": err.Error()})
-				return
+			err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&q)
+			if err == nil && q.Do == "launch" {
+				err = a.launch(q.ID)
+			} else if err == nil && q.Do == "tracker" {
+				err = a.launchTracker(q.ID)
+			} else if err == nil {
+				a.mu.Lock()
+				err = a.apply(q)
+				a.mu.Unlock()
 			}
-			if err := a.apply(q); err != nil {
+			if err != nil {
 				out := map[string]string{"error": err.Error()}
-				if n, ok := err.(needApp); ok {
+				switch n := err.(type) {
+				case needApp:
 					out["needApp"] = n.game
+				case needSetup:
+					out["needSetup"] = n.game
+				case needServer:
+					out["needServer"] = n.async
 				}
 				reply(w, 400, out)
 				return
 			}
 		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
 		reply(w, 200, a.state())
+	})
+	mux.HandleFunc("/packs", func(w http.ResponseWriter, r *http.Request) {
+		if !a.authorised(r, r.Header.Get("X-Token")) {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		a.mu.Lock()
+		exe := a.data.Settings.PopTracker
+		a.mu.Unlock()
+		packs, likely := packsFor(r.URL.Query().Get("game"), listPacks(packDirs(exe)))
+		reply(w, 200, map[string]any{"packs": packs, "likely": likely})
 	})
 	// A patch dropped onto the window.
 	mux.HandleFunc("/patch", func(w http.ResponseWriter, r *http.Request) {
@@ -446,7 +456,7 @@ func (a *App) handler() http.Handler {
 		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		if _, err := a.savePatch(r.URL.Query().Get("name"), r.Body); err != nil {
+		if _, err := savePatch(a.data.Settings.OutputDir, r.URL.Query().Get("name"), r.Body); err != nil {
 			reply(w, 400, map[string]string{"error": err.Error()})
 			return
 		}

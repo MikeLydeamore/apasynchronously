@@ -123,12 +123,8 @@ func (a *App) importCheese(link, user string) error {
 }
 
 // fetchPatch downloads a slot's patch from its Archipelago room into the output folder.
-func (a *App) fetchPatch(key string, s *ImportedSlot) (string, error) {
-	as := a.data.Asyncs[s.Async]
-	if as == nil {
-		return "", errNoPatch
-	}
-	room, err := url.Parse(as.Room)
+func (a *App) fetchPatch(dir string, s *slotInfo) (string, error) {
+	room, err := url.Parse(s.room)
 	if err != nil || room.Scheme != "https" || !reShortID.MatchString(path.Base(room.Path)) {
 		return "", errNoPatch
 	}
@@ -143,7 +139,7 @@ func (a *App) fetchPatch(key string, s *ImportedSlot) (string, error) {
 		return "", err
 	}
 	for _, d := range status.Downloads {
-		if d.Slot != s.Player {
+		if d.Slot != s.player {
 			continue
 		}
 		u, err := room.Parse(d.Download)
@@ -163,20 +159,19 @@ func (a *App) fetchPatch(key string, s *ImportedSlot) (string, error) {
 		if !isPatchExt(ext) || reUnsafe.MatchString(ext[1:]) {
 			return "", errNoPatch // a mod or settings file, which the Launcher can't open
 		}
-		name := fmt.Sprintf("P%d_%s_%s%s", s.Player, reUnsafe.ReplaceAllString(s.Name, "_"), id, ext)
-		return a.savePatch(name, r.Body)
+		name := fmt.Sprintf("P%d_%s_%s%s", s.player, reUnsafe.ReplaceAllString(s.name, "_"), id, ext)
+		return savePatch(dir, name, r.Body)
 	}
 	return "", errNoPatch
 }
 
 // savePatch writes a patch into the output folder without replacing a different file.
-func (a *App) savePatch(name string, body io.Reader) (string, error) {
+func savePatch(dir, name string, body io.Reader) (string, error) {
 	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
 	ext := strings.ToLower(filepath.Ext(name))
 	if !isPatchExt(ext) && ext != ".zip" {
 		return "", errors.New("That isn't an Archipelago patch file.")
 	}
-	dir := a.data.Settings.OutputDir
 	tmp, err := os.CreateTemp(dir, "download-*.tmp")
 	if err != nil {
 		return "", fmt.Errorf("Can't write to the output folder: %w", err)

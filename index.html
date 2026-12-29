@@ -9,7 +9,7 @@ header{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px so
 h1{font-size:17px;margin:0 auto 0 0}
 main{max-width:1060px;margin:0 auto;padding:16px 20px 60px}
 button,input,select{font:inherit;color:inherit}
-button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
 button:hover{border-color:var(--dim)}
 button.go{background:var(--go);border-color:var(--go);color:var(--goink);font-weight:600}
 button.link{border:0;background:none;padding:4px 6px;color:var(--dim)}button.link:hover{color:var(--ink);text-decoration:underline}
@@ -22,12 +22,12 @@ section{background:var(--card);border:1px solid var(--line);border-radius:10px;m
 .top .title.bare,.sub .bare{margin-left:-10px}
 .sub{display:flex;gap:10px;align-items:center;padding:0 12px 10px;color:var(--dim);font-size:13px;flex-wrap:wrap}
 .sub input{flex:1 1 260px}
-.slot{display:grid;grid-template-columns:44px minmax(130px,1.2fr) minmax(130px,1.2fr) minmax(120px,1.4fr) auto auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:7px 12px 7px 20px}
+.slot{display:grid;grid-template-columns:44px minmax(130px,1.2fr) minmax(130px,1.2fr) minmax(120px,1.4fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:7px 12px 7px 20px}
 .slot b,.slot span{overflow-wrap:anywhere}
 .slot .p,.slot .srv{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
 .slot .srv{display:block;font-weight:400}
 .slot.done b,.slot.done .game{color:var(--dim);text-decoration:line-through}
-.acts{display:flex;align-items:center;gap:2px}
+.acts{display:flex;align-items:center;gap:2px;flex-wrap:wrap}.notes input:not([type]){width:100%}.go2{display:flex;gap:6px}
 .acts select{width:86px;font-size:13px;color:var(--dim)}
 .acts label{font-size:13px;color:var(--dim);display:flex;gap:4px;align-items:center;padding:0 4px}
 .empty{padding:30px 20px;text-align:center;color:var(--dim)}
@@ -39,11 +39,11 @@ dialog h2{margin:0 0 12px;font-size:17px}dialog label{display:block;margin-botto
 dialog input,dialog select{display:block;width:100%;margin-top:4px}
 dialog small{color:var(--dim);display:block;margin-top:4px}
 dialog footer{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
-@media(max-width:820px){.slot{grid-template-columns:36px 1fr 1fr auto}.slot .notes{grid-column:2/4;grid-row:2}.slot .acts{grid-column:2/-1;grid-row:3}}
+@media(max-width:820px){.slot{grid-template-columns:36px 1fr 1fr auto}.slot .notes{grid-column:2/-1;grid-row:2}}
 </style></head><body>
 <header><h1>APAsynchronously</h1>
 <input id="q" type="search" placeholder="Find a slot, game or async" aria-label="Find a slot, game or async" size="15">
-<label><input type="checkbox" id="arch"> Show archived</label>
+<label><input type="checkbox" id="arch"> Archived</label>
 <button id="refresh">Refresh</button><button id="cheese">From CheeseTracker</button><button id="addPatch">Add patch</button><button id="addSlot">Add by hand</button><input type="file" id="file" multiple hidden><button id="addAsync">New async</button><button id="settings">Settings</button></header>
 <div id="msg" role="status"></div><main id="list"></main>
 <dialog id="dlg"><form method="dialog"></form></dialog>
@@ -52,11 +52,11 @@ const token=new URLSearchParams(location.search).get('t');let S=null;
 const $=id=>document.getElementById(id);
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='aria')e.setAttribute('aria-label',v);else e[k]=v}e.append(...kids);return e}
 let msgTimer;
-function say(text,bad){clearTimeout(msgTimer);$('msg').replaceChildren(...(text?[el('p',{className:bad?'bad':'',textContent:text})]:[]));if(text&&!bad)msgTimer=setTimeout(()=>say(''),5000)}
+function say(text,bad,keep){clearTimeout(msgTimer);$('msg').replaceChildren(...(text?[el('p',{className:bad?'bad':'',textContent:text})]:[]));if(text&&!bad&&!keep)msgTimer=setTimeout(()=>say(''),5000)}
 async function api(body){
   let r,j;try{r=await fetch('/api',{method:body?'POST':'GET',headers:{'X-Token':token},body:body&&JSON.stringify(body)});j=await r.json()}
   catch(e){say('APAsynchronously has stopped. Close this window and start it again.',true);return false}
-  if(!r.ok){if(j.needApp)return j;say(j.error||'Something went wrong.',true);return false}
+  if(!r.ok){if(j.needApp||j.needSetup||j.needServer)return j;say(j.error||'Something went wrong.',true);return false}
   if(body)say('');
   S=j;draw();return true}
 const asyncName=a=>a.name||(a.id==='unsorted'?'Unsorted':'Unnamed async '+a.id.slice(3,11));
@@ -90,25 +90,42 @@ function row(a,s){
   const move=el('select',{className:'bare',aria:'Move '+s.name+' to another async',onchange:e=>api({do:'slotMove',id:s.key,async:e.target.value})},el('option',{textContent:'Move',value:'',selected:true,disabled:true}));
   for(const b of S.asyncs)if(b.id!==a.id&&b.id!=='unsorted')move.append(el('option',{value:b.id,textContent:asyncName(b)}));
   const acts=el('div',{className:'acts'},el('label',{},el('input',{type:'checkbox',checked:s.done,onchange:e=>api({do:'slotDone',id:s.key,on:e.target.checked})}),'Done'),move);
-  if(s.byApp&&S.settings.gameApps[s.game])acts.append(el('button',{className:'link',textContent:'Start with',onclick:()=>startWith(s.game)}));
+  if(S.settings.trackers[s.game])acts.append(el('button',{className:'link',textContent:'Change tracker',onclick:()=>setup(s.game)}));
+  if(s.byApp&&S.settings.gameApps[s.game])acts.append(el('button',{className:'link',textContent:'Change game',onclick:()=>startWith(s.game)}));
   if(s.manual)acts.append(el('button',{className:'link',textContent:'Remove',onclick:()=>api({do:'slotRemove',id:s.key})}));
   return el('div',{className:'slot'+(s.done?' done':'')},el('span',{className:'p',textContent:s.player?'P'+s.player:''}),name,el('span',{className:'game'},s.game,...(s.total?[el('span',{className:'srv',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')})]:[])),
-    el('input',{className:'bare notes',value:s.notes,placeholder:'Notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),
-    el('button',{className:'go',textContent:'Launch game',onclick:()=>launch(s)}),acts)}
+    el('div',{className:'notes'},el('input',{className:'bare',value:s.notes,placeholder:'Notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),acts),
+    el('div',{className:'go2'},el('button',{textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'go',textContent:'Launch game',onclick:()=>launch(s)})))}
 async function launch(s){
-  say('Opening '+s.name+'…');const r=await api({do:'launch',id:s.key});
+  say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}
   if(r)say('Starting '+s.game+' for '+s.name+'.')}
+async function tracker(s){
+  say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);
+  const r=await api({do:'tracker',id:s.key});
+  if(r.needSetup){say('');return setup(r.needSetup,s)}
+  if(r.needServer){say('');return ask('Which server is this async on?',[{key:'value',label:'Server address',placeholder:'archipelago.gg:12345'}],'Save',async v=>{if(await api({do:'asyncServer',id:r.needServer,value:v.value}))tracker(s)})}
+  if(r)say('Opening the tracker for '+s.name+'.')}
+async function setup(game,then,skip){
+  if(!S.settings.popTracker&&!skip)return ask('Where is PopTracker?',[{key:'value',label:'PopTracker program or folder',placeholder:'C:\\PopTracker\\poptracker.exe',help:'Use version 0.35.4 or newer, which can connect by itself. Leave this empty if you use another tracker for '+game+'.'}],'Next',async v=>{if(!v.value.trim())setup(game,then,true);else if(await api({do:'popTracker',value:v.value}))setup(game,then)});
+  let j;try{j=await(await fetch('/packs?game='+encodeURIComponent(game),{headers:{'X-Token':token}})).json()}catch(e){return say("Couldn't read your PopTracker packs.",true)}
+  const cur=S.settings.trackers[game]||{},id=p=>JSON.stringify([p.pack,p.variant]),none=JSON.stringify(['','']);
+  const options=j.packs.map(p=>[id(p),p.label]);options.splice(j.likely,0,[none,j.packs.length?'No pack chosen':'No packs found']);
+  const fields=[{key:'pack',label:'PopTracker pack',options,value:cur.pack?id(cur):undefined,help:'Used for every '+game+' slot. Missing one? Install it in PopTracker, then open this again.'},
+    {key:'value',label:'Or a different tracker (program, shortcut or web page)',value:cur.target,help:'If you fill this in, it opens instead of PopTracker.'}];
+  ask('How do you track '+game+'?',fields,'Save',async v=>{const[pack,variant]=JSON.parse(v.pack),b={do:'gameTracker',game,pack,variant,value:v.value};
+    if(!pack&&!v.value.trim()&&then)return say('Choose a pack or another tracker first.',true);
+    if(await api(b)&&then)tracker(then)})}
 function ask(title,fields,ok,done){
   const f=$('dlg').firstElementChild,inputs={};
   f.replaceChildren(el('h2',{textContent:title}),...fields.map(d=>{
     const i=d.options?el('select',{},...d.options.map(o=>el('option',{value:o[0],textContent:o[1]}))):el('input',{value:d.value||'',placeholder:d.placeholder||''});
-    inputs[d.key]=i;return el('label',{},d.label,i,...(d.help?[el('small',{textContent:d.help})]:[]))}),
+    if(d.options&&d.value!==undefined&&d.options.some(o=>o[0]===d.value))i.value=d.value;inputs[d.key]=i;return el('label',{},d.label,i,...(d.help?[el('small',{textContent:d.help})]:[]))}),
     el('footer',{},el('button',{type:'button',textContent:'Cancel',onclick:()=>$('dlg').close()}),el('button',{className:'go',textContent:ok})));
   f.onsubmit=()=>done(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
   $('dlg').showModal()}
 function startWith(game,then){ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'}],'Save',async v=>{if(await api({do:'gameApp',game,value:v.value})&&then&&v.value.trim())launch(then)})}
-$('settings').onclick=()=>ask('Settings',[{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'}],'Save',v=>api({do:'settings',...v}));
+$('settings').onclick=()=>ask('Settings',[{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'},{key:'popTracker',label:'PopTracker program',value:S.settings.popTracker,help:'poptracker.exe, or the folder it is in.'}],'Save',v=>api({do:'settings',...v}));
 $('addAsync').onclick=()=>ask('New async',[{key:'name',label:'Name'}],'Create',v=>api({do:'asyncNew',...v}));
 $('addSlot').onclick=()=>{const o=S.asyncs.filter(a=>a.id!=='unsorted').map(a=>[a.id,asyncName(a)]);if(!o.length)return say('Create an async first, then add the slot to it.',true);
   ask('Add a slot without a patch',[{key:'async',label:'Async',options:o},{key:'name',label:'Slot name'},{key:'game',label:'Game'}],'Add',v=>api({do:'slotNew',...v}))};

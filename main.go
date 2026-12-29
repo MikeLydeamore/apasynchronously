@@ -99,6 +99,9 @@ func main() {
 		fail(dir, fmt.Errorf("APAsynchronously could not read %s: %w", path, err))
 	}
 	defaults(&data.Settings)
+	if _, err := os.Stat(data.Settings.PopTracker); err != nil {
+		data.Settings.PopTracker = findPopTracker()
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -106,7 +109,8 @@ func main() {
 	}
 	app := &App{data: data, dataPath: path, token: randomID(), host: ln.Addr().String(),
 		openPatch: openPatch, openApp: openApp,
-		http: &http.Client{Timeout: 60 * time.Second}, cheese: cheeseURL, lastSeen: time.Now().Add(time.Minute)}
+		http: &http.Client{Timeout: 60 * time.Second}, cheese: cheeseURL, wait: 2 * time.Second,
+		run: func(exe string, args ...string) error { return start(filepath.Dir(exe), exe, args...) }, lastSeen: time.Now().Add(time.Minute)}
 	url := "http://" + app.host + "/?t=" + app.token
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(running, []byte(url), 0o600)

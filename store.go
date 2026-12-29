@@ -9,6 +9,7 @@ import (
 )
 
 type Settings struct {
+	Theme      string                  `json:"theme,omitempty"` // "light", "dark", or empty to follow Windows
 	PopTracker string                  `json:"popTracker"`
 	Trackers   map[string]*GameTracker `json:"trackers"` // game -> tracker
 	Discord    string                  `json:"discord"`

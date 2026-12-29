@@ -457,3 +457,23 @@ func TestRoomIsAskedSparingly(t *testing.T) {
 		t.Fatal("refreshing the window contacted the room")
 	}
 }
+
+func TestThemeIsInThePage(t *testing.T) {
+	a := newApp(t)
+	for value, want := range map[string]string{"dark": "dark", "light": "light", `"><script>`: ""} {
+		if err := a.apply(action{Do: "theme", Value: value}); err != nil {
+			t.Fatal(err)
+		}
+		d, err := loadData(a.dataPath)
+		if err != nil || d.Settings.Theme != want {
+			t.Errorf("%q was saved as %q, %v", value, d.Settings.Theme, err)
+		}
+		r := httptest.NewRequest(http.MethodGet, "/?t=tok", nil)
+		r.Host = a.host
+		w := httptest.NewRecorder()
+		a.handler().ServeHTTP(w, r)
+		if !strings.Contains(w.Body.String(), `<html lang="en" data-theme="`+want+`">`) {
+			t.Errorf("%q is missing from the page", want)
+		}
+	}
+}

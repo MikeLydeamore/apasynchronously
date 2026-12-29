@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
@@ -21,6 +22,9 @@ import (
 
 //go:embed index.html
 var indexHTML []byte
+
+//go:embed font/jersey-15.woff2
+var fontWOFF2 []byte
 
 const unsorted = "unsorted"
 
@@ -278,6 +282,14 @@ type action struct {
 // cleanPath accepts paths pasted from Explorer's "Copy as path", which adds quotes.
 func cleanPath(s string) string { return strings.Trim(strings.TrimSpace(s), `"`) }
 
+// cleanTheme allows "light" and "dark". Anything else follows Windows.
+func cleanTheme(s string) string {
+	if s == "light" || s == "dark" {
+		return s
+	}
+	return ""
+}
+
 func (a *App) apply(q action) error {
 	async := func() *Async {
 		if a.data.Asyncs[q.ID] == nil {
@@ -298,6 +310,8 @@ func (a *App) apply(q action) error {
 		if err := a.setPopTracker(q.PopTracker); err != nil {
 			return err
 		}
+	case "theme":
+		a.data.Settings.Theme = cleanTheme(q.Value)
 	case "asyncName":
 		async().Name = strings.TrimSpace(q.Value)
 	case "asyncNotes":
@@ -402,7 +416,19 @@ func (a *App) handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(indexHTML)
+		// The theme is in the page from the start, so a dark window never flashes white.
+		a.mu.Lock()
+		theme := a.data.Settings.Theme
+		a.mu.Unlock()
+		w.Write(bytes.Replace(indexHTML, []byte(`data-theme=""`), []byte(`data-theme="`+cleanTheme(theme)+`"`), 1))
+	})
+	mux.HandleFunc("/font.woff2", func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != a.host {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Write(fontWOFF2)
 	})
 	mux.HandleFunc("/api", func(w http.ResponseWriter, r *http.Request) {
 		if !a.authorised(r, r.Header.Get("X-Token")) {

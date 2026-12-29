@@ -1,57 +1,129 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>APAsynchronously</title>
+<html lang="en" data-theme=""><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>APAsynchronously</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f3f5f4,#151a1b);--card:light-dark(#fff,#1e2526);--line:light-dark(#d9dfdd,#323c3d);--ink:light-dark(#1b2424,#e6ecea);--dim:light-dark(#5a6866,#98a7a4);--go:light-dark(#0c6b58,#5fd0b2);--goink:light-dark(#fff,#0c211c);--bad:light-dark(#a32a1c,#ff9c8c)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-header{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-h1{font-size:17px;margin:0 auto 0 0}
-main{max-width:1060px;margin:0 auto;padding:16px 20px 60px}
+@font-face{font-family:Jersey;src:url(/font.woff2) format("woff2");font-weight:400;font-display:block}
+:root{color-scheme:light dark;
+--sky:light-dark(#8fd8f2,#1d1a44);--sky2:light-dark(#c4edf5,#3a2f6b);--orb:light-dark(#fff3b0,#f4eecb);--cloud:light-dark(#fff,#fff);
+--sea:light-dark(#2f9fc6,#17254f);--foam:light-dark(#7fd0e6,#2f4a86);--sand:light-dark(#f3d999,#a08a86);--grass:light-dark(#5fbf6a,#2f7a6b);--leaf:light-dark(#2f8f55,#1f5a58);--trunk:light-dark(#8a5a3c,#4b3550);
+--card:light-dark(#fff,#262350);--well:light-dark(#e6f0f3,#1a1840);--line:light-dark(#dbe7eb,#37336a);
+--ink:light-dark(#1d1b3a,#f1effb);--dim:light-dark(#565578,#b3aedb);--edge:light-dark(#1d1b3a,#0b0a20);
+--go:#ff8a73;--gohi:#ffb3a2;--golo:#d4553f;--dark:#1d1b3a;--fill:light-dark(#2f8f55,#6fdc9a);--bad:light-dark(#b3261e,#ff9d90);
+--px:Jersey,"Segoe UI",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--foam);opacity:.45;
+--w:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='128' shape-rendering='crispEdges'%3E%3Cpath d='M16 24h8v4h-8zM24 20h12v4h-12zM36 24h8v4h-8zM112 84h8v4h-8zM120 80h12v4h-12zM132 84h8v4h-8z'/%3E%3C/svg%3E");mask:var(--w)}
 button,input,select{font:inherit;color:inherit}
-button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
-button:hover{border-color:var(--dim)}
-button.go{background:var(--go);border-color:var(--go);color:var(--goink);font-weight:600}
-button.link{border:0;background:none;padding:4px 6px;color:var(--dim)}button.link:hover{color:var(--ink);text-decoration:underline}
-:focus-visible{outline:2px solid var(--go);outline-offset:1px}
-input,select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 9px;min-width:0}
-.bare{background:transparent;border-color:transparent}.bare:hover{border-color:var(--line)}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:16px;overflow:hidden}
-.top{display:flex;gap:6px;align-items:center;padding:10px 12px 4px;flex-wrap:wrap}
-.top .title{font-size:17px;font-weight:600;flex:1 1 260px}
-.top .title.bare,.sub .bare{margin-left:-10px}
-.sub{display:flex;gap:10px;align-items:center;padding:0 12px 10px;color:var(--dim);font-size:13px;flex-wrap:wrap}
-.sub input{flex:1 1 260px}
-.slot{display:grid;grid-template-columns:44px minmax(130px,1.2fr) minmax(130px,1.2fr) minmax(120px,1.4fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:7px 12px 7px 20px}
-.slot b,.slot span{overflow-wrap:anywhere}
-.slot .p,.slot .srv{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
-.slot .srv{display:block;font-weight:400}
-.slot.done b,.slot.done .game{color:var(--dim);text-decoration:line-through}
-.acts{display:flex;align-items:center;gap:2px;flex-wrap:wrap}.notes input:not([type]){width:100%}.go2{display:flex;gap:6px}
-.acts select{width:86px;font-size:13px;color:var(--dim)}
-.acts label{font-size:13px;color:var(--dim);display:flex;gap:4px;align-items:center;padding:0 4px}
-.empty{padding:30px 20px;text-align:center;color:var(--dim)}
-#msg{position:fixed;z-index:2;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw}
-#msg p{margin:0;box-shadow:0 4px 18px #0004;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}#msg p.bad{color:var(--bad);border-color:currentColor}
-dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:20px;width:min(560px,92vw)}
-dialog::backdrop{background:#0008}
-dialog h2{margin:0 0 12px;font-size:17px}dialog label{display:block;margin-bottom:12px;font-size:14px}
-dialog input,dialog select{display:block;width:100%;margin-top:4px}
-dialog small{color:var(--dim);display:block;margin-top:4px}
-dialog footer{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
-@media(max-width:820px){.slot{grid-template-columns:36px 1fr 1fr auto}.slot .notes{grid-column:2/-1;grid-row:2}}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ink);outline-offset:5px}
+main :focus-visible{outline-offset:4px}dialog input:focus-visible,dialog select:focus-visible{outline-offset:0}
+/* Pixel frames: four hard shadows leave the corners notched. */
+.box,button.b,dialog,#menu,#msg p{border:0;border-radius:0;box-shadow:0 -3px var(--edge),0 3px var(--edge),-3px 0 var(--edge),3px 0 var(--edge)}
+button.b{font:400 20px/1 var(--px);background:var(--card);padding:8px 11px 9px;margin:3px;cursor:pointer;white-space:nowrap}
+button.b:hover{background:var(--well)}
+button.go{background:var(--go);color:var(--dark);box-shadow:0 -3px var(--edge),0 3px var(--edge),-3px 0 var(--edge),3px 0 var(--edge),inset 0 -3px var(--golo),inset 0 3px var(--gohi)}
+button.go:hover{background:var(--gohi)}
+button.b:active{transform:translateY(2px)}
+input:not([type=checkbox]),select{background:var(--well);border:0;border-radius:0;padding:8px 10px}
+input::placeholder{color:var(--dim);opacity:1}
+#scene{position:relative;height:148px;overflow:hidden}
+#scene canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+h1{position:absolute;left:max(24px,calc(50% - 526px));top:16px;margin:0;font:400 46px/1 var(--px);color:var(--ink)}
+header{position:sticky;top:0;z-index:1;background:var(--sea)}
+.bar{max-width:1100px;margin:auto;padding:12px 21px;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+#q{flex:1 1 200px;margin:3px;background:var(--card)}
+main{max-width:1100px;margin:0 auto;padding:12px 24px 60px}
+section{background:var(--card);margin-bottom:28px}
+.top{background:var(--c);color:var(--dark);padding:10px 14px 11px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;border-bottom:3px solid var(--edge)}
+.top .title{font:400 31px/1.1 var(--px);width:100%}
+.top input{background:transparent!important;color:inherit;padding:2px 6px!important;margin-left:-6px}
+.top input::placeholder{color:#1d1b3acc}
+.top input:hover{background:#fff5!important}.top input:focus{background:#fffa!important}
+.top :focus-visible{outline-color:var(--dark);outline-offset:0}
+.top button.b{background:#fff9;color:var(--dark);--edge:var(--dark)}.top button.b:hover{background:#fffd}
+.sub{display:flex;gap:4px 14px;align-items:center;font-size:14px;flex-wrap:wrap;grid-column:1/-1}
+.sub input{flex:1 1 200px}
+.slot{display:grid;grid-template-columns:40px minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.15fr) auto;gap:14px;align-items:center;border-top:1px solid var(--line);padding:8px 11px 8px 14px}
+.top+.slot{border-top:0}
+.slot svg{display:block;width:40px;height:40px}
+.name{font:400 22px/1.1 var(--px);overflow-wrap:anywhere;display:block}
+.small{color:var(--dim);font-size:13.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.meter{height:9px;background:var(--well);margin-bottom:4px}
+.meter i{display:block;height:100%;min-width:3px;background:repeating-linear-gradient(90deg,var(--fill) 0 6px,transparent 6px 8px)}
+.slot .note{width:100%;background:transparent;padding:6px 8px;font-size:14px}.slot .note:hover,.slot .note:focus{background:var(--well)}
+.acts{display:flex;gap:6px;align-items:center}
+.done svg{filter:grayscale(1);opacity:.55}.done .name{color:var(--dim);text-decoration:line-through;text-decoration-thickness:2px}
+.done .go{background:var(--card);color:var(--ink);box-shadow:0 -3px var(--edge),0 3px var(--edge),-3px 0 var(--edge),3px 0 var(--edge)}
+.empty{padding:26px 20px;text-align:center}
+#menu{position:fixed;margin:0;inset:auto;padding:6px;background:var(--card);color:var(--ink);min-width:190px}
+#menu button{display:block;width:100%;text-align:start;border:0;background:none;padding:9px 12px;font:400 20px/1 var(--px);cursor:pointer}
+#menu button:hover,#menu button:focus-visible{background:var(--go);color:var(--dark);outline:0}
+#msg{position:fixed;z-index:2;bottom:22px;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw}
+#msg p{margin:0;padding:11px 15px;background:var(--card)}#msg p.bad{color:var(--bad)}
+dialog{background:var(--card);color:var(--ink);padding:22px;width:min(560px,90vw)}
+dialog::backdrop{background:#0b0a20a8}
+dialog h2{margin:0 0 16px;font:400 30px/1.1 var(--px)}dialog label{display:block;margin-bottom:14px;font-weight:600}
+dialog input,dialog select{display:block;width:100%;margin-top:5px;font-weight:400}
+dialog small{color:var(--dim);display:block;margin-top:5px;font-size:13.5px;font-weight:400}
+dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+@media(max-width:940px){.slot{grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) auto}.slot .note{grid-column:2/-1;grid-row:2;margin:-8px 0 0 -8px;width:auto}}
+@media(max-width:780px){.slot{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:8px 12px}.slot .acts{grid-column:2/-1;grid-row:3;margin-left:-3px;flex-wrap:wrap}.slot .note{margin-top:0}}
+@media(max-width:560px){h1{font-size:34px;top:10px}main{padding-inline:14px}.bar{padding-inline:11px}.slot button.b{padding-inline:8px}.slot .acts{gap:3px}}
 </style></head><body>
-<header><h1>APAsynchronously</h1>
-<input id="q" type="search" placeholder="Find a slot, game or async" aria-label="Find a slot, game or async" size="15">
-<label><input type="checkbox" id="arch"> Archived</label>
-<button id="refresh">Refresh</button><button id="cheese">From CheeseTracker</button><button id="addPatch">Add patch</button><button id="addSlot">Add by hand</button><input type="file" id="file" multiple hidden><button id="addAsync">New async</button><button id="settings">Settings</button></header>
+<div id="scene"><canvas aria-hidden="true"></canvas><h1>APAsynchronously</h1></div>
+<header><div class="bar">
+<input id="q" class="box" type="search" placeholder="Find a slot, game or async" aria-label="Find a slot, game or async">
+<button id="add" class="b go" aria-haspopup="menu">Add slots</button><button id="refresh" class="b">Refresh</button><button id="arch" class="b" aria-pressed="false" hidden>Show archived</button><button id="theme" class="b"></button><button id="settings" class="b">Settings</button>
+<input type="file" id="file" multiple hidden></div></header>
 <div id="msg" role="status"></div><main id="list"></main>
+<div id="menu" popover></div>
 <dialog id="dlg"><form method="dialog"></form></dialog>
 <script>
 const token=new URLSearchParams(location.search).get('t');let S=null;
 const $=id=>document.getElementById(id);
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='aria')e.setAttribute('aria-label',v);else e[k]=v}e.append(...kids);return e}
-let msgTimer;
+let msgTimer,showArchived=false;
+const root=document.documentElement,night=()=>root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+const hash=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.codePointAt(0),16777619);return h>>>0};
+const rng=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296};
+// The six Archipelago colours.
+const COLOURS=['#e8909b','#8bd48b','#d9a5d2','#f0e07e','#9aa5ee','#efb48c'];const colour=t=>COLOURS[hash(t)%6];
+// Each game gets its own creature, always the same one, so its slots are easy to spot.
+const SHAPE=['0011','0112','1122','1222','1222','1122','0121','0110'];
+function sprite(game){
+  const r=rng(hash(game)),on=(x,y)=>grid[y]?.[x],grid=SHAPE.map(l=>{const h=[...l].map(c=>c==='2'||c==='1'&&r()<.55);return[...h,...h.reverse()]});
+  const eye=2+Math.floor(r()*2),wide=1+Math.floor(r()*2),d={edge:'',fill:'',lo:''},put=(k,x,y)=>d[k]+=`M${x+1} ${y+1}h1v1h-1z`;
+  for(let y=-1;y<9;y++)for(let x=-1;x<9;x++){
+    if(on(x,y))put(y===eye+1&&(x===3-wide+1||x===4+wide-1)?'edge':on(x,y+1)?'fill':'lo',x,y);
+    else if(on(x-1,y)||on(x+1,y)||on(x,y-1)||on(x,y+1))put('edge',x,y)}
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 10 10');s.setAttribute('shape-rendering','crispEdges');s.setAttribute('aria-hidden','true');
+  for(const[k,f]of[['edge','var(--edge)'],['fill',colour(game+'!')],['lo',`color-mix(in srgb,${colour(game+'!')} 70%,#1d1b3a)`]]){const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',d[k]);p.style.fill=f;s.append(p)}
+  return s}
+// The header is a map of your asyncs: one island each, bigger with more slots, with a flag in its colour.
+function scene(){
+  const c=$('scene').firstElementChild,P=4,W=Math.ceil(c.clientWidth/P),H=Math.ceil(c.clientHeight/P),g=c.getContext('2d'),dark=night();c.width=W;c.height=H;
+  const probe=el('i');document.body.append(probe);const v=n=>{probe.style.color=`var(--${n})`;return getComputedStyle(probe).color};
+  const col=Object.fromEntries(['sky','sky2','orb','cloud','sea','foam','sand','grass','leaf','trunk','edge'].map(n=>[n,v(n)]));probe.remove();
+  const t=$('scene').lastElementChild.getBoundingClientRect(),titleL=t.left/P-2,titleR=t.right/P+1;
+  const R=(k,x,y,w,h)=>{g.fillStyle=col[k]||k;g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))},r=rng(7),sea=H-9;
+  R('sky',0,0,W,H);R('sky2',0,sea-9,W,9);for(let x=0;x<W;x+=2)R('sky2',x,sea-10,1,1);
+  const from=titleR<W*.6?titleR+2:0,room=W-from,list=(S?.asyncs||[]).filter(a=>!a.archived&&a.slots.length).slice(0,Math.max(1,Math.floor(room/24))),n=list.length;
+  const ox=Math.round(n>1?from+room*(n-1)/n:W*.9);for(let y=-6;y<6;y++)for(let x=-6;x<6;x++){const d=(a,b)=>(x+.5-a)**2+(y+.5-b)**2;if(d(0,0)<34&&!(dark&&d(-3,-2)<24))R('orb',ox+x,9+y,1,1)}
+  if(dark)for(let i=0;i<W/5;i++){const x=r()*W,y=r()*(sea-11);if(Math.hypot(x-ox,y-9)>9&&!(y<16&&x>titleL&&x<titleR))R('cloud',x,y,1,1)}
+  else for(const[f,y]of[[.44,5],[.62,10],[.78,4]]){const x=W*f;R('cloud',x,y,13,2);R('cloud',x+3,y-2,6,2);R('cloud',x-3,y+1,18,1)}
+  R('sea',0,sea,W,H-sea);
+  list.forEach((a,i)=>{
+    const w=Math.min(46,16+a.slots.length*1.2,room/n-4),x=from+room*(i+.5)/n-w/2,q=rng(hash(a.id));
+    R('sand',x,sea-1,w,3);R('sand',x+2,sea-2,w-4,1);R('grass',x+3,sea-4,w-6,2);R('grass',x+6,sea-6,w-13,2);R('foam',x-2,sea+2,w+4,1);
+    for(let t=x+7;t<x+w-9;t+=6+q()*3){const h=4+Math.floor(q()*4),b=sea-6;R('trunk',t,b-h,1,h);R('leaf',t-2,b-h-1,5,1);R('leaf',t-1,b-h-2,3,1);R('leaf',t-3,b-h,2,1);R('leaf',t+2,b-h,2,1)}
+    const f=x+w-7;R('edge',f,sea-15,1,11);R(asyncColour(a),f+1,sea-15,5,3)});
+  for(let i=0;i<W/9;i++)R('foam',r()*W,sea+4+Math.floor(r()*5),3,1)}
+function menu(from,items){const m=$('menu');m.replaceChildren(...items.filter(Boolean).map(([t,f])=>el('button',{textContent:t,onclick:()=>{m.hidePopover();f()}})));
+  m.showPopover();const b=from.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(8,Math.min(b.left,innerWidth-w-8,b.right>innerWidth-w?b.right-w:b.left))+'px';m.style.top=(b.bottom+h+12>innerHeight?Math.max(8,b.top-h-8):b.bottom+8)+'px';m.firstElementChild.focus()}
+function themed(){$('theme').textContent=night()?'Day mode':'Night mode';scene()}
+async function setTheme(value){if(await api({do:'theme',value})){root.dataset.theme=value;themed()}}
 function say(text,bad,keep){clearTimeout(msgTimer);$('msg').replaceChildren(...(text?[el('p',{className:bad?'bad':'',textContent:text})]:[]));if(text&&!bad&&!keep)msgTimer=setTimeout(()=>say(''),5000)}
 async function api(body){
   let r,j;try{r=await fetch('/api',{method:body?'POST':'GET',headers:{'X-Token':token},body:body&&JSON.stringify(body)});j=await r.json()}
@@ -60,42 +132,52 @@ async function api(body){
   if(body)say('');
   S=j;draw();return true}
 const asyncName=a=>a.name||(a.id==='unsorted'?'Unsorted':'Unnamed async '+a.id.slice(3,11));
+// Asyncs share out the colours, so the first six never match.
+function asyncColour(a){
+  if(a.id==='unsorted')return'#c3c6d8';
+  const used=new Set();for(const b of S.asyncs.filter(b=>b.id!=='unsorted'&&!b.archived).map(b=>b.id).sort()){
+    if(used.size===6)used.clear();let i=hash(b)%6;while(used.has(i))i=(i+1)%6;used.add(i);if(b===a.id)return COLOURS[i]}
+  return colour(a.id)}
 function draw(){
   const q=$('q').value.trim().toLowerCase(),out=[];
-  if(S.scanError)out.push(el('section',{},el('div',{className:'empty',textContent:"Can't read the output folder. Check its location in Settings. ("+S.scanError+')'})));
-  else if(!S.launcherOK)out.push(el('section',{},el('div',{className:'empty',textContent:"Archipelago Launcher wasn't found, so games can't start yet. Set its location in Settings."})));
+  if(S.scanError)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:"Can't read the output folder. Check its location in Settings. ("+S.scanError+')'})));
+  else if(!S.launcherOK)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:"Archipelago Launcher wasn't found, so games can't start yet. Set its location in Settings."})));
   for(const a of S.asyncs){
-    if(a.archived&&!$('arch').checked)continue;
+    if(a.archived&&!showArchived)continue;
     const hit=s=>(s.name+' '+s.game+' '+s.notes).toLowerCase().includes(q);
     const slots=!q||(asyncName(a)+' '+a.notes).toLowerCase().includes(q)?a.slots:a.slots.filter(hit);
     if(q&&!slots.length)continue;
     out.push(card(a,slots))}
-  if(!out.length)out.push(el('div',{className:'empty',textContent:q?'Nothing matches that search.':'No slots yet. Drop a patch file here, or choose From CheeseTracker.'}));
-  $('list').replaceChildren(...out)}
+  if(!out.length)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:q?'Nothing matches that search.':'No slots yet. Drop a patch file here, or choose Add slots.'})));
+  $('list').replaceChildren(...out);$('arch').hidden=!S.asyncs.some(a=>a.archived);scene()}
 function card(a,slots){
   const loose=a.id==='unsorted',edit=(what,props)=>el('input',{...props,onchange:e=>api({do:what,id:a.id,value:e.target.value})});
-  const title=loose?el('div',{className:'title',textContent:'Unsorted'}):edit('asyncName',{className:'title bare',value:a.name,placeholder:asyncName(a)+' (click to name)',aria:'Async name'});
-  const top=el('div',{className:'top'},title);
-  if(a.tracker)top.append(el('button',{className:'link',textContent:'Update from CheeseTracker',onclick:()=>cheese(a.tracker,S.settings.discord)}));
-  if(!loose)top.append(el('button',{className:'link',textContent:a.archived?'Unarchive':'Archive',onclick:()=>api({do:'asyncArchive',id:a.id,on:!a.archived})}));
-  if(a.linked)top.append(el('button',{className:'link',textContent:'Unlink patches',onclick:()=>api({do:'asyncUnlink',id:a.id})}));
-  const left=a.slots.filter(s=>!s.done).length;
+  const top=el('div',{className:'top'},loose?el('div',{className:'title',textContent:'Unsorted'}):edit('asyncName',{className:'title',value:a.name,placeholder:asyncName(a)+' (click to name)',aria:'Async name'}));
+  top.style.setProperty('--c',asyncColour(a));
+  const items=[a.tracker&&['Update from CheeseTracker',()=>cheese(a.tracker,S.settings.discord)],!loose&&[a.archived?'Unarchive':'Archive',()=>api({do:'asyncArchive',id:a.id,on:!a.archived})],a.linked&&['Unlink patches',()=>api({do:'asyncUnlink',id:a.id})]].filter(Boolean);
+  if(items.length)top.append(el('button',{className:'b',textContent:'Options',aria:'Options for '+asyncName(a),onclick:e=>menu(e.currentTarget,items)}));
+  const left=a.slots.filter(s=>!s.done).length,servers=new Set(a.slots.map(s=>s.server)),shared=servers.size===1&&a.slots.length>1?a.slots[0].server:'';
   const sub=el('div',{className:'sub'},el('span',{textContent:a.slots.length+(a.slots.length===1?' slot':' slots')+(left<a.slots.length?', '+left+' to finish':'')}));
-  if(loose)sub.append(el('span',{textContent:"These filenames don't say which multiworld they belong to. Use Move to put them in an async."}));
-  else sub.append(edit('asyncNotes',{className:'bare',value:a.notes,placeholder:'Add notes',aria:'Async notes'}));
-  if(a.suggest){const to=S.asyncs.find(b=>b.id===a.suggest);if(to)sub.append(el('span',{textContent:'These look like your slots in '+asyncName(to)+'.'}),el('button',{textContent:'Yes, same async',onclick:()=>api({do:'asyncSame',id:a.id,async:to.id})}))}
-  return el('section',{},top,sub,...slots.map(s=>row(a,s)))}
-function row(a,s){
-  const name=el('b',{textContent:s.name,title:s.file});if(s.server)name.append(el('span',{className:'srv',textContent:s.server}));
-  const move=el('select',{className:'bare',aria:'Move '+s.name+' to another async',onchange:e=>api({do:'slotMove',id:s.key,async:e.target.value})},el('option',{textContent:'Move',value:'',selected:true,disabled:true}));
-  for(const b of S.asyncs)if(b.id!==a.id&&b.id!=='unsorted')move.append(el('option',{value:b.id,textContent:asyncName(b)}));
-  const acts=el('div',{className:'acts'},el('label',{},el('input',{type:'checkbox',checked:s.done,onchange:e=>api({do:'slotDone',id:s.key,on:e.target.checked})}),'Done'),move);
-  if(S.settings.trackers[s.game])acts.append(el('button',{className:'link',textContent:'Change tracker',onclick:()=>setup(s.game)}));
-  if(s.byApp&&S.settings.gameApps[s.game])acts.append(el('button',{className:'link',textContent:'Change game',onclick:()=>startWith(s.game)}));
-  if(s.manual)acts.append(el('button',{className:'link',textContent:'Remove',onclick:()=>api({do:'slotRemove',id:s.key})}));
-  return el('div',{className:'slot'+(s.done?' done':'')},el('span',{className:'p',textContent:s.player?'P'+s.player:''}),name,el('span',{className:'game'},s.game,...(s.total?[el('span',{className:'srv',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')})]:[])),
-    el('div',{className:'notes'},el('input',{className:'bare',value:s.notes,placeholder:'Notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),acts),
-    el('div',{className:'go2'},el('button',{textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'go',textContent:'Launch game',onclick:()=>launch(s)})))}
+  if(shared)sub.append(el('span',{textContent:shared}));
+  if(loose)sub.append(el('span',{textContent:"These filenames don't say which multiworld they belong to. Use More, then Move, to put them in an async."}));
+  else sub.append(edit('asyncNotes',{value:a.notes,placeholder:'Add notes',aria:'Async notes'}));
+  if(a.suggest){const to=S.asyncs.find(b=>b.id===a.suggest);if(to)sub.append(el('span',{textContent:'These look like your slots in '+asyncName(to)+'.'}),el('button',{className:'b',textContent:'Yes, same async',onclick:()=>api({do:'asyncSame',id:a.id,async:to.id})}))}
+  top.append(sub);return el('section',{className:'box'},top,...slots.map(s=>row(a,s,!shared)))}
+function row(a,s,showServer){
+  const others=S.asyncs.filter(b=>b.id!==a.id&&b.id!=='unsorted').map(b=>[b.id,asyncName(b)]);
+  const more=()=>[[s.done?'Mark not done':'Mark done',()=>api({do:'slotDone',id:s.key,on:!s.done})],
+    others.length&&['Move to another async',()=>ask('Move '+s.name,[{key:'async',label:'Async',options:others}],'Move',v=>api({do:'slotMove',id:s.key,async:v.async}))],
+    S.settings.trackers[s.game]&&['Change tracker',()=>setup(s.game)],
+    s.byApp&&S.settings.gameApps[s.game]&&['Change game',()=>startWith(s.game)],
+    s.manual&&['Remove',()=>api({do:'slotRemove',id:s.key})]];
+  const checks=el('div');
+  if(s.total){const fill=el('i');fill.style.width=Math.min(100,s.checks/s.total*100)+'%';const m=el('div',{className:'meter'},fill);m.setAttribute('aria-hidden','true');
+    checks.append(m,el('div',{className:'small',textContent:s.checks+' / '+s.total+' checks'+(s.status&&s.status!=='incomplete'?', '+s.status.replace('_',' '):'')}))}
+  return el('div',{className:'slot'+(s.done?' done':'')},sprite(s.game),
+    el('div',{},el('span',{className:'name',textContent:s.name,title:s.file}),el('span',{className:'small',textContent:[s.game,s.player?'P'+s.player:'',showServer?s.server:''].filter(Boolean).join(' · ')})),
+    checks,el('input',{className:'note',value:s.notes,title:s.notes,placeholder:'Add notes',aria:'Notes for '+s.name,onchange:e=>api({do:'slotNotes',id:s.key,value:e.target.value})}),
+    el('div',{className:'acts'},el('button',{className:'b',textContent:'Launch tracker',onclick:()=>tracker(s)}),el('button',{className:'b go',textContent:'Launch game',onclick:()=>launch(s)}),
+      el('button',{className:'b',textContent:'More',aria:'More for '+s.name,onclick:e=>menu(e.currentTarget,more())})))}
 async function launch(s){
   say('Finding the room for '+s.name+'. A sleeping room can take about 20 seconds to wake…',false,true);const r=await api({do:'launch',id:s.key});
   if(r.needApp){say('');return startWith(r.needApp,s)}
@@ -121,21 +203,22 @@ function ask(title,fields,ok,done){
   f.replaceChildren(el('h2',{textContent:title}),...fields.map(d=>{
     const i=d.options?el('select',{},...d.options.map(o=>el('option',{value:o[0],textContent:o[1]}))):el('input',{value:d.value||'',placeholder:d.placeholder||''});
     if(d.options&&d.value!==undefined&&d.options.some(o=>o[0]===d.value))i.value=d.value;inputs[d.key]=i;return el('label',{},d.label,i,...(d.help?[el('small',{textContent:d.help})]:[]))}),
-    el('footer',{},el('button',{type:'button',textContent:'Cancel',onclick:()=>$('dlg').close()}),el('button',{className:'go',textContent:ok})));
+    el('footer',{},el('button',{type:'button',className:'b',textContent:'Cancel',onclick:()=>$('dlg').close()}),el('button',{className:'b go',textContent:ok})));
   f.onsubmit=()=>done(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
   $('dlg').showModal()}
 function startWith(game,then){ask('How does '+game+' start?',[{key:'value',label:'Program, shortcut or link',value:S.settings.gameApps[game],placeholder:'C:\\Games\\game.exe or steam://rungameid/123',help:'There is no patch to open for this slot. If the host sent you one, cancel and drop it onto the window. Otherwise, your choice here is used for every '+game+' slot without one.'}],'Save',async v=>{if(await api({do:'gameApp',game,value:v.value})&&then&&v.value.trim())launch(then)})}
-$('settings').onclick=()=>ask('Settings',[{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'},{key:'popTracker',label:'PopTracker program',value:S.settings.popTracker,help:'poptracker.exe, or the folder it is in.'}],'Save',v=>api({do:'settings',...v}));
-$('addAsync').onclick=()=>ask('New async',[{key:'name',label:'Name'}],'Create',v=>api({do:'asyncNew',...v}));
-$('addSlot').onclick=()=>{const o=S.asyncs.filter(a=>a.id!=='unsorted').map(a=>[a.id,asyncName(a)]);if(!o.length)return say('Create an async first, then add the slot to it.',true);
+$('settings').onclick=()=>ask('Settings',[{key:'theme',label:'Appearance',options:[['','Match Windows'],['light','Day'],['dark','Night']],value:root.dataset.theme},{key:'outputDir',label:'Archipelago output folder',value:S.settings.outputDir},{key:'launcher',label:'Archipelago Launcher program',value:S.settings.launcher,help:'Usually ArchipelagoLauncher.exe in your Archipelago folder.'},{key:'popTracker',label:'PopTracker program',value:S.settings.popTracker,help:'poptracker.exe, or the folder it is in.'}],'Save',async({theme,...v})=>{if(theme!==root.dataset.theme)await setTheme(theme);api({do:'settings',...v})});
+const addAsync=()=>ask('New async',[{key:'name',label:'Name'}],'Create',v=>api({do:'asyncNew',...v}));
+const addSlot=()=>{const o=S.asyncs.filter(a=>a.id!=='unsorted').map(a=>[a.id,asyncName(a)]);if(!o.length)return say('Create an async first, then add the slot to it.',true);
   ask('Add a slot without a patch',[{key:'async',label:'Async',options:o},{key:'name',label:'Slot name'},{key:'game',label:'Game'}],'Add',v=>api({do:'slotNew',...v}))};
 async function cheese(value,name){say('Reading CheeseTracker…');if(await api({do:'cheese',value,name}))say('Your claimed slots are up to date.')}
-$('cheese').onclick=()=>ask('Add slots from CheeseTracker',[{key:'value',label:'CheeseTracker link'},{key:'name',label:'Your Discord name',value:S.settings.discord,help:'Adds every slot claimed under this name.'}],'Add slots',v=>cheese(v.value,v.name));
+const addCheese=()=>ask('Add slots from CheeseTracker',[{key:'value',label:'CheeseTracker link'},{key:'name',label:'Your Discord name',value:S.settings.discord,help:'Adds every slot claimed under this name.'}],'Add slots',v=>cheese(v.value,v.name));
 async function addFiles(files){let n=0;for(const f of files){let r,j;try{r=await fetch('/patch?name='+encodeURIComponent(f.name),{method:'POST',headers:{'X-Token':token},body:f});j=await r.json()}catch(e){return say("Couldn't add "+f.name+'.',true)}
   if(!r.ok)return say(f.name+': '+j.error,true);S=j;n++;draw()}if(n)say(n===1?'Patch added.':n+' patches added.')}
-$('addPatch').onclick=()=>$('file').click();$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('add').onclick=e=>menu(e.currentTarget,[['From CheeseTracker',addCheese],['Patch file',()=>$('file').click()],['By hand',addSlot],['New empty async',addAsync]]);$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();addFiles([...e.dataTransfer.files])});
-$('refresh').onclick=()=>api();$('q').oninput=draw;$('arch').onchange=draw;
+$('refresh').onclick=()=>api();$('q').oninput=draw;$('arch').onclick=()=>{showArchived=!showArchived;$('arch').textContent=showArchived?'Hide archived':'Show archived';$('arch').setAttribute('aria-pressed',showArchived);draw()};
+$('theme').onclick=()=>setTheme(night()?'light':'dark');matchMedia('(prefers-color-scheme:dark)').onchange=themed;addEventListener('resize',scene);document.fonts.ready.then(scene);themed();
 new EventSource('/alive?t='+token);api();
 addEventListener('focus',()=>{if(!$('dlg').open&&!document.activeElement.matches('main input,main select'))api()});
 </script></body></html>

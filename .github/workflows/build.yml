@@ -20,7 +20,11 @@ jobs:
           cache: false # there are no dependencies to cache
       - run: go vet ./...
       - run: go test ./...
-      - run: go build -trimpath -ldflags "-H windowsgui -s -w" -o APAsynchronously.exe .
+      # Only release builds have a version, which the app compares with the latest release.
+      - run: go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=$VERSION" -o APAsynchronously.exe .
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: APAsynchronously

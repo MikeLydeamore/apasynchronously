@@ -68,6 +68,7 @@ dialog h2{margin:0 0 16px;font:400 30px/1.1 var(--px)}dialog label{display:block
 dialog input,dialog select{display:block;width:100%;margin-top:5px;font-weight:400}
 dialog small{color:var(--dim);display:block;margin-top:5px;font-size:13.5px;font-weight:400}
 dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+#about{max-width:1100px;margin:auto;padding:0 24px 30px;display:flex;gap:12px;align-items:center;justify-content:flex-end;color:#1d1b3a;color:light-dark(#1d1b3a,#f1effb)}
 @media(max-width:940px){.slot{grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) auto}.slot .note{grid-column:2/-1;grid-row:2;margin:-8px 0 0 -8px;width:auto}}
 @media(max-width:780px){.slot{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:8px 12px}.slot .acts{grid-column:2/-1;grid-row:3;margin-left:-3px;flex-wrap:wrap}.slot .note{margin-top:0}}
 @media(max-width:560px){h1{font-size:34px;top:10px}main{padding-inline:14px}.bar{padding-inline:11px}.slot button.b{padding-inline:8px}.slot .acts{gap:3px}}
@@ -75,9 +76,10 @@ dialog footer{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
 <div id="scene"><canvas aria-hidden="true"></canvas><h1>APAsynchronously</h1></div>
 <header><div class="bar">
 <input id="q" class="box" type="search" placeholder="Find a slot, game or async" aria-label="Find a slot, game or async">
-<button id="add" class="b go" aria-haspopup="menu">Add slots</button><button id="refresh" class="b">Refresh</button><button id="arch" class="b" aria-pressed="false" hidden>Show archived</button><button id="theme" class="b"></button><button id="settings" class="b">Settings</button>
+<button id="add" class="b go" aria-haspopup="menu">Add slots</button><button id="refresh" class="b">Refresh</button><button id="arch" class="b" aria-pressed="false" hidden>Show archived</button><button id="theme" class="b"></button><button id="settings" class="b">Settings</button><button id="update" class="b go" hidden></button>
 <input type="file" id="file" multiple hidden></div></header>
 <div id="msg" role="status"></div><main id="list"></main>
+<footer id="about"><span></span><button class="b">Check for updates</button></footer>
 <div id="menu" popover></div>
 <dialog id="dlg"><form method="dialog"></form></dialog>
 <script>
@@ -149,7 +151,7 @@ function draw(){
     if(q&&!slots.length)continue;
     out.push(card(a,slots))}
   if(!out.length)out.push(el('section',{className:'box'},el('div',{className:'empty',textContent:q?'Nothing matches that search.':'No slots yet. Drop a patch file here, or choose Add slots.'})));
-  $('list').replaceChildren(...out);$('arch').hidden=!S.asyncs.some(a=>a.archived);scene()}
+  $('list').replaceChildren(...out);$('arch').hidden=!S.asyncs.some(a=>a.archived);showUpdate();scene()}
 function card(a,slots){
   const loose=a.id==='unsorted',edit=(what,props)=>el('input',{...props,onchange:e=>api({do:what,id:a.id,value:e.target.value})});
   const top=el('div',{className:'top'},loose?el('div',{className:'title',textContent:'Unsorted'}):edit('asyncName',{className:'title',value:a.name,placeholder:asyncName(a)+' (click to name)',aria:'Async name'}));
@@ -219,6 +221,24 @@ $('add').onclick=e=>menu(e.currentTarget,[['From CheeseTracker',addCheese],['Pat
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();addFiles([...e.dataTransfer.files])});
 $('refresh').onclick=()=>api();$('q').oninput=draw;$('arch').onclick=()=>{showArchived=!showArchived;$('arch').textContent=showArchived?'Hide archived':'Show archived';$('arch').setAttribute('aria-pressed',showArchived);draw()};
 $('theme').onclick=()=>setTheme(night()?'light':'dark');matchMedia('(prefers-color-scheme:dark)').onchange=themed;addEventListener('resize',scene);document.fonts.ready.then(scene);themed();
-new EventSource('/alive?t='+token);api();
-addEventListener('focus',()=>{if(!$('dlg').open&&!document.activeElement.matches('main input,main select'))api()});
+// The app checks for a new version once a day, and installs it only when asked.
+let updating=false;
+function showUpdate(){
+  $('update').hidden=!S.update;$('update').textContent='Update to '+S.update;$('about').firstElementChild.textContent=S.version?'Version '+S.version:'Test build';
+  if(S.checkDue){S.checkDue=false;checkUpdate(false)}}
+async function checkUpdate(on){
+  try{const r=await fetch('/api',{method:'POST',headers:{'X-Token':token},body:JSON.stringify({do:'checkUpdate',on})}),j=await r.json();
+    if(r.ok){S.update=j.update;showUpdate()}
+    if(on)say(r.ok?j.update?j.update+' is ready to install.':'You have the latest version.':j.error,!r.ok)}
+  catch(e){if(on)say("Couldn't check for updates.",true)}}
+$('about').lastElementChild.onclick=()=>{say('Checking for updates…',false,true);checkUpdate(true)};
+$('update').onclick=async()=>{
+  const b=$('update');b.disabled=true;say('Downloading '+S.update+'…',false,true);
+  if(await api({do:'update'})){updating=true;say('Restarting to finish the update…',false,true)}else b.disabled=false};
+// This reconnects by itself when the app restarts after an update.
+new EventSource('/alive?t='+token).onmessage=e=>{
+  if(S&&e.data!==S.version)return location.reload();
+  if(updating){updating=false;$('update').disabled=false;say("The new version couldn't start, so the app went back to the one you had.",true)}};
+api();
+addEventListener('focus',()=>{if(!updating&&!$('dlg').open&&!document.activeElement.matches('main input,main select'))api()});
 </script></body></html>

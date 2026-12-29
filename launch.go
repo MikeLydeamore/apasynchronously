@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -31,6 +32,16 @@ func (a *App) launch(key string) error {
 	}
 	file := s.file
 	if !isPatchExt(strings.ToLower(filepath.Ext(file))) {
+		if s.game == autopelago && (target == "" || isWebLink(target)) {
+			if err := a.locate(s); err != nil {
+				return err
+			}
+			link, err := autopelagoLink(target, s.server, s.name)
+			if err != nil {
+				return err
+			}
+			return a.openWithClient(s, launcher, link, client)
+		}
 		if target != "" || chosen && client != "" {
 			return a.openWithClient(s, launcher, target, client)
 		}
@@ -61,6 +72,40 @@ func (a *App) launch(key string) error {
 		}
 	}
 	return a.openPatch(launcher, file)
+}
+
+// Autopelago is a web page that reads the slot to play from its own address.
+const autopelago, autopelagoURL = "Autopelago", "https://autopelago.app/"
+
+func isWebLink(s string) bool {
+	s = strings.ToLower(s)
+	return strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://")
+}
+
+// autopelagoLink is the address that opens Autopelago connected to a slot. base is the link the user
+// chose, if any. One copied from Autopelago while it is set up also holds the page, speed, colours
+// and so on, which are kept. A plain link goes straight to the game.
+func autopelagoLink(base, server, slot string) (string, error) {
+	if base == "" {
+		base = autopelagoURL
+	}
+	host, port, err := net.SplitHostPort(server)
+	if err != nil {
+		return "", fmt.Errorf("Can't read the server address %q.", server)
+	}
+	site, fragment, _ := strings.Cut(base, "#")
+	page, query, copied := strings.Cut(fragment, "?")
+	if !copied {
+		page = "/game"
+	}
+	v, err := url.ParseQuery(query)
+	if err != nil {
+		return "", errors.New("The link saved for Autopelago isn't valid. Choose More, then Change game.")
+	}
+	v.Set("h", host)
+	v.Set("p", port)
+	v.Set("s", slot)
+	return site + "#" + page + "?" + strings.ReplaceAll(v.Encode(), "+", "%20"), nil
 }
 
 // openWithClient opens a game's program, if it has one, and then its client, if it has one. The client is a name

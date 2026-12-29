@@ -326,7 +326,7 @@ func findPopTracker() string {
 	return ""
 }
 
-// needSetup and needServer tell the window what to ask before a tracker can open.
+// needSetup and needServer tell the window what to ask before a slot can open.
 type needSetup struct{ game string }
 
 func (e needSetup) Error() string { return "Choose a tracker for " + e.game + " first." }
@@ -410,6 +410,20 @@ func (a *App) refresh(s *slotInfo) error {
 	return nil
 }
 
+// locate makes sure s has a server address, refreshed from its room if possible.
+func (a *App) locate(s *slotInfo) error {
+	if s.server == "" && s.room == "" {
+		if s.async == "" || s.async == unsorted {
+			return errors.New("Move this slot into an async first, so its server is known.")
+		}
+		return needServer{s.async}
+	}
+	if err := a.refresh(s); err != nil && s.server == "" {
+		return fmt.Errorf("Couldn't get the room's address: %w", err)
+	}
+	return nil
+}
+
 // launchTracker opens a slot's tracker. It takes the lock itself, as waking a room can take a while.
 func (a *App) launchTracker(key string) error {
 	a.mu.Lock()
@@ -429,14 +443,8 @@ func (a *App) launchTracker(key string) error {
 	if st, err := os.Stat(exe); how.Pack == "" || err != nil || st.IsDir() {
 		return needSetup{s.game}
 	}
-	if s.server == "" && s.room == "" {
-		if s.async == "" || s.async == unsorted {
-			return errors.New("Move this slot into an async first, so its server is known.")
-		}
-		return needServer{s.async}
-	}
-	if err := a.refresh(s); err != nil && s.server == "" {
-		return fmt.Errorf("Couldn't get the room's address: %w", err)
+	if err := a.locate(s); err != nil {
+		return err
 	}
 	args := []string{"--load-pack", how.Pack}
 	if how.Variant != "" {

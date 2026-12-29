@@ -57,6 +57,7 @@ type Data struct {
 	Slots    map[string]*SlotMeta     `json:"slots"`
 	Manual   map[string]*ManualSlot   `json:"manual"`
 	Imported map[string]*ImportedSlot `json:"imported"`
+	Update   UpdateCheck              `json:"update"`
 }
 
 func loadData(path string) (*Data, error) {

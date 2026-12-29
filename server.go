@@ -45,6 +45,11 @@ type App struct {
 	http      *http.Client
 	cheese    string
 
+	exe      string        // this program's file
+	updating sync.Mutex    // held while checking for or installing an update
+	restart  chan struct{} // an update is in place, ready to start
+	quit     chan struct{} // closed when the server stops
+
 	windows  int
 	lastSeen time.Time
 }
@@ -97,10 +102,16 @@ type stateView struct {
 	Asyncs     []asyncView `json:"asyncs"`
 	ScanError  string      `json:"scanError"`
 	LauncherOK bool        `json:"launcherOK"`
+	Version    string      `json:"version"`
+	Update     string      `json:"update"` // a newer version that can be installed
+	CheckDue   bool        `json:"checkDue"`
 }
 
 func (a *App) state() stateView {
-	v := stateView{Settings: a.data.Settings, Asyncs: []asyncView{}}
+	v := stateView{Settings: a.data.Settings, Asyncs: []asyncView{}, Version: version, CheckDue: a.checkDue()}
+	if newer(a.data.Update.Latest, version) {
+		v.Update = a.data.Update.Latest
+	}
 	patches, err := scan(a.data.Settings.OutputDir)
 	if err != nil {
 		v.ScanError = err.Error()
@@ -455,6 +466,10 @@ func (a *App) handler() http.Handler {
 				err = a.launchTracker(q.ID)
 			} else if err == nil && q.Do == "markBK" {
 				err = a.markBK(q.ID, q.Value)
+			} else if err == nil && q.Do == "checkUpdate" {
+				err = a.checkUpdate(q.On)
+			} else if err == nil && q.Do == "update" {
+				err = a.installUpdate()
 			} else if err == nil {
 				a.mu.Lock()
 				err = a.apply(q)
@@ -515,7 +530,8 @@ func (a *App) handler() http.Handler {
 		}
 		reply(w, 200, a.state())
 	})
-	// Held open by each window, so the app can quit once the last one closes.
+	// Held open by each window, so the app can quit once the last one closes. The version tells
+	// a window that it has reconnected to an updated app.
 	mux.HandleFunc("/alive", func(w http.ResponseWriter, r *http.Request) {
 		if !a.authorised(r, r.URL.Query().Get("t")) {
 			http.Error(w, "Not found", http.StatusNotFound)
@@ -524,9 +540,15 @@ func (a *App) handler() http.Handler {
 		a.window(1)
 		defer a.window(-1)
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, ": hello\n\n")
+		fmt.Fprintf(w, "retry: 500\ndata: %s\n\n", version)
 		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		a.mu.Lock()
+		quit := a.quit
+		a.mu.Unlock()
+		select {
+		case <-r.Context().Done():
+		case <-quit:
+		}
 	})
 	return mux
 }

@@ -17,6 +17,8 @@ One place to organise and start your [Archipelago](https://archipelago.gg) async
 
 Download the zip from the latest [release](https://github.com/MikeLydeamore/apasynchronously/releases), extract it and run `APAsynchronously.exe`. The app isn't signed, so if Windows warns you, choose **More info**, then **Run anyway**.
 
+The app looks for a new version once a day when you open it. If there is one, **Update** appears at the top. Choose it, and the app downloads the new version, restarts and carries on in the same window. Launches in progress finish first. If the new version can't start, the old one is put back.
+
 ## Adding slots
 
 - **Patch files:** anything in your Archipelago `output` folder shows up. You can also drop a patch onto the window, which copies it there.
@@ -27,14 +29,15 @@ Some games also need an Archipelago client running beside them. **Launch game** 
 
 Your data is kept in `%APPDATA%\APAsynchronously\data.json`.
 
-## Requests to Archipelago and CheeseTracker
+## Requests to servers
 
-Nothing runs in the background. Starting the app, refreshing it and leaving it open contact no servers.
+Nothing runs in the background. Starting the app, refreshing it and leaving it open never contact Archipelago or CheeseTracker.
 
 - **Launching a slot** asks its room for the current port once. The answer is reused for two minutes for every slot in that room.
 - **A sleeping room** gets one visit to its page, which wakes it, then up to three more checks over 20 seconds.
 - **A missing patch** is downloaded once and kept.
 - **CheeseTracker** is read once each time you add or update an async from it. **Still BK**, **Mark BK** and **Mark not BK** each read it once, so nothing else on the slot is overwritten, then send one update.
+- **GitHub** is asked for the latest version at most once a day, unless you choose **Check for updates**.
 
 ## Building
 
@@ -47,6 +50,6 @@ GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w" -o A
 
 GitHub tests and builds every push. The app from each build is under **Artifacts** on its page in the [Actions tab](https://github.com/MikeLydeamore/apasynchronously/actions).
 
-To publish a version, [draft a release](https://github.com/MikeLydeamore/apasynchronously/releases/new) with a new tag that starts with `v`, such as `v1.0.0`. The zip is added to the release a few minutes after you publish it. Pushing the tag with git works too.
+To publish a version, [draft a release](https://github.com/MikeLydeamore/apasynchronously/releases/new) with a new tag that starts with `v`, such as `v1.0.0`. The zip is added to the release a few minutes after you publish it, and installed copies offer the update after that. Copies ignore pre-releases and tags that aren't plain version numbers. Pushing the tag with git works too.
 
 The lettering is [Jersey 15](https://github.com/scfried/soft-type-jersey), used under the licence in `font/OFL.txt`.

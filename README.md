@@ -1,0 +1,26 @@
+# APAsynchronously
+
+One place to organise and start your [Archipelago](https://archipelago.gg) async slots on Windows.
+
+- Groups slots by async, so slots with the same name in different asyncs never get mixed up.
+- **Launch game** opens the slot's patch, the same as "Open Patch" in the Archipelago Launcher.
+- Adds the slots you've claimed from a [CheeseTracker](https://cheesetrackers.theincrediblewheelofchee.se) link, with checks and the current port.
+- Downloads a slot's patch from the room if the room offers one.
+- Keeps your own async names, notes and done marks.
+
+## Adding slots
+
+- **Patch files:** anything in your Archipelago `output` folder shows up. You can also drop a patch onto the window, which copies it there.
+- **CheeseTracker:** choose **From CheeseTracker**, then paste the link and the Discord name you claim slots with. If a host sent you patches separately, the app asks you to confirm which async they belong to.
+- **By hand:** for games without either. The first launch asks which program, shortcut or Steam link starts the game.
+
+Your data is kept in `%APPDATA%\APAsynchronously\data.json`.
+
+## Building
+
+Needs [Go](https://go.dev) 1.22 or newer.
+
+```
+go test ./...
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w" -o APAsynchronously.exe .
+```

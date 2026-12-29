@@ -302,6 +302,40 @@ func TestListPacks(t *testing.T) {
 	}
 }
 
+func TestPackVersions(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	pack := func(uid, version, variants string) string {
+		return `{"name":"Crystal","game_name":"Pokemon Crystal","package_uid":"` + uid + `","package_version":` + version + `,"variants":{` + variants + `}}`
+	}
+	ap := `"map":{"display_name":"Map","flags":["ap"]}`
+	writePack(t, dir, "a", pack("crys", `"1.9.0"`, ap))
+	writePack(t, dir, "b", pack("crys", `"v1.10.0"`, ap))
+	writePack(t, other, "copy", pack("crys", `"1.9.0"`, ap))
+	writePack(t, dir, "unversioned", pack("crys", `7`, ap))
+	writePack(t, dir, "fork", pack("fork", `"1.10.0"`, ap+`,"map2":{"display_name":"Map","flags":["ap"]}`))
+	var got []string
+	for _, o := range listPacks([]string{dir, other}) {
+		got = append(got, o.Pack+"/"+o.Variant+"/"+o.Version+"/"+o.Label)
+	}
+	want := []string{
+		"crys/map//Crystal: Map, v1.10.0 [crys, map]",
+		"crys/map/1.9.0/Crystal: Map, v1.9.0 (older)",
+		"fork/map//Crystal: Map, v1.10.0 [fork, map]",
+		"fork/map2//Crystal: Map, v1.10.0 [fork, map2]",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s", strings.Join(got, "\n"))
+	}
+	order := []string{"", "0.9", "1.0.0-alpha", "1.0.0-beta+5", "1.0.0", "1.0.0.2", "1.0.0.10", "V1.0.1", "1.2", "1.10"}
+	for i := range order {
+		for j := range order {
+			if versionLess(order[i], order[j]) != (i < j) {
+				t.Errorf("%q < %q is wrong", order[i], order[j])
+			}
+		}
+	}
+}
+
 func TestLaunchTracker(t *testing.T) {
 	a := newApp(t)
 	exe := filepath.Join(filepath.Dir(a.dataPath), "poptracker.exe")
@@ -352,6 +386,13 @@ func TestLaunchTracker(t *testing.T) {
 	if strings.Join(ran, "|") != strings.Join(want, "|") || a.data.Asyncs[id].Server != "127.0.0.1:"+port {
 		t.Fatalf("%q", ran)
 	}
+
+	// An older version is only asked for when the user chose one.
+	a.apply(action{Do: "gameTracker", Game: "Pokemon Crystal", Pack: "crys", Variant: "map", Version: "1.9.0"})
+	if err := a.launchTracker(room1 + "/P5"); err != nil || !strings.Contains(strings.Join(ran, "|"), "|--pack-version|1.9.0|") {
+		t.Fatalf("%v %q", err, ran)
+	}
+	a.apply(action{Do: "gameTracker", Game: "Pokemon Crystal", Pack: "crys", Variant: "map"})
 
 	// Launching the game puts the new port in the patch, under the same filename so saves still match.
 	old := filepath.Join(a.data.Settings.OutputDir, "P5_x_"+room1+".apcrystal")

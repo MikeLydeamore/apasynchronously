@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,13 +20,15 @@ import (
 type GameTracker struct {
 	Pack    string `json:"pack"` // PopTracker package_uid
 	Variant string `json:"variant"`
-	Target  string `json:"target"` // a different program or page, instead of a pack
+	Version string `json:"version,omitempty"` // "" for the newest installed
+	Target  string `json:"target"`            // a different program or page, instead of a pack
 }
 
 // PackOption is one PopTracker pack variant the user can choose.
 type PackOption struct {
 	Pack    string `json:"pack"`
 	Variant string `json:"variant"`
+	Version string `json:"version"` // "" for the newest installed, so the choice survives updates
 	Label   string `json:"label"`
 	Game    string `json:"game"`
 }
@@ -34,6 +37,7 @@ type packManifest struct {
 	UID      string `json:"package_uid"`
 	Name     string `json:"name"`
 	Game     string `json:"game_name"`
+	Version  any    `json:"package_version"` // any, as a pack with a bad version still works
 	Variants map[string]struct {
 		Name  string   `json:"display_name"`
 		Flags []string `json:"flags"`
@@ -69,6 +73,11 @@ func stripJSONC(b []byte) []byte {
 		}
 	}
 	return out
+}
+
+func (m *packManifest) version() string {
+	v, _ := m.Version.(string)
+	return v
 }
 
 func readPack(p string) *packManifest {
@@ -120,8 +129,43 @@ func packDirs(popTracker string) []string {
 	return dirs
 }
 
+var rePackVersion = regexp.MustCompile(`^[vV]?(\d*)(?:\D(\d*))?(?:\D(\d*))?(.*)$`)
+
+// versionLess orders pack versions the way PopTracker does when it looks for the newest one.
+func versionLess(a, b string) bool {
+	x, y := rePackVersion.FindStringSubmatch(a), rePackVersion.FindStringSubmatch(b)
+	if x == nil || y == nil {
+		return a < b
+	}
+	for i := 1; i <= 3; i++ {
+		m, _ := strconv.Atoi(x[i])
+		n, _ := strconv.Atoi(y[i])
+		if m != n {
+			return m < n
+		}
+	}
+	// A fourth number, as in 1.2.3.4.
+	fourth := func(s string) (int, bool) {
+		if s == "" {
+			return 0, true
+		}
+		n, err := strconv.Atoi(strings.TrimPrefix(s, "."))
+		return n, err == nil && s[0] == '.'
+	}
+	m, ok1 := fourth(x[4])
+	n, ok2 := fourth(y[4])
+	if ok1 && ok2 {
+		return m < n
+	}
+	// A pre-release, as in 1.2.3-beta, comes before 1.2.3. Build details after + don't count.
+	p, _, _ := strings.Cut(x[4], "+")
+	q, _, _ := strings.Cut(y[4], "+")
+	return p != "" && (q == "" || p < q)
+}
+
 func listPacks(dirs []string) []PackOption {
-	seen, out := map[PackOption]bool{}, []PackOption{}
+	var packs []*packManifest
+	newest := map[string]string{}
 	for _, dir := range dirs {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
@@ -129,41 +173,102 @@ func listPacks(dirs []string) []PackOption {
 			if m == nil {
 				continue
 			}
-			name := m.Name
-			if name == "" {
-				name = m.UID
-			}
-			var ap, all []PackOption
-			for id, v := range m.Variants {
-				o := PackOption{Pack: m.UID, Variant: id, Label: name, Game: m.Game + " " + name}
-				if v.Name != "" {
-					o.Label += ": " + v.Name
-				}
-				all = append(all, o)
-				for _, f := range v.Flags {
-					if f == "ap" {
-						ap = append(ap, o)
-						break
-					}
-				}
-			}
-			if len(ap) == 0 { // nothing here can connect to Archipelago by itself
-				if ap = all; len(ap) == 0 {
-					ap = []PackOption{{Pack: m.UID, Label: name, Game: m.Game + " " + name}}
-				}
-				for i := range ap {
-					ap[i].Label += " (no auto-tracking)"
-				}
-			}
-			for _, o := range ap {
-				if !seen[o] {
-					seen[o] = true
-					out = append(out, o)
-				}
+			packs = append(packs, m)
+			if v, ok := newest[m.UID]; !ok || versionLess(v, m.version()) {
+				newest[m.UID] = m.version()
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	type entry struct {
+		PackOption
+		version string
+	}
+	// PopTracker can't tell copies with the same ID and version apart, so they are listed once.
+	seen, found := map[[3]string]bool{}, []entry{}
+	for _, m := range packs {
+		version, pin := m.version(), ""
+		if version != newest[m.UID] {
+			if pin = version; pin == "" {
+				continue // PopTracker can only open the newest one instead
+			}
+		}
+		name := m.Name
+		if name == "" {
+			name = m.UID
+		}
+		var ap, all []entry
+		for id, v := range m.Variants {
+			o := entry{PackOption{Pack: m.UID, Variant: id, Version: pin, Label: name, Game: m.Game + " " + name}, version}
+			if v.Name != "" {
+				o.Label += ": " + v.Name
+			}
+			all = append(all, o)
+			for _, f := range v.Flags {
+				if f == "ap" {
+					ap = append(ap, o)
+					break
+				}
+			}
+		}
+		if len(ap) == 0 { // nothing here can connect to Archipelago by itself
+			if ap = all; len(ap) == 0 {
+				ap = []entry{{PackOption{Pack: m.UID, Version: pin, Label: name, Game: m.Game + " " + name}, version}}
+			}
+			for i := range ap {
+				ap[i].Label += " (no auto-tracking)"
+			}
+		}
+		for _, o := range ap {
+			if k := [3]string{o.Pack, o.Variant, version}; !seen[k] {
+				seen[k] = true
+				found = append(found, o)
+			}
+		}
+	}
+	sort.Slice(found, func(i, j int) bool {
+		a, b := found[i], found[j]
+		if a.Label != b.Label {
+			return a.Label < b.Label
+		}
+		if a.Pack != b.Pack {
+			return a.Pack < b.Pack
+		}
+		if a.version != b.version {
+			return versionLess(b.version, a.version)
+		}
+		return a.Variant < b.Variant
+	})
+	out, same := []PackOption{}, map[string][]int{}
+	for i, o := range found {
+		if o.version != "" {
+			o.Label += ", v" + strings.TrimLeft(o.version, "vV")
+		}
+		if o.Version != "" {
+			o.Label += " (older)"
+		}
+		same[o.Label] = append(same[o.Label], i)
+		out = append(out, o.PackOption)
+	}
+	// Different packs, or variants of one, can still share a name. Their IDs tell them apart.
+	for _, group := range same {
+		if len(group) < 2 {
+			continue
+		}
+		uids, variants := map[string]bool{}, map[string]bool{}
+		for _, i := range group {
+			uids[out[i].Pack], variants[out[i].Variant] = true, true
+		}
+		for _, i := range group {
+			var ids []string
+			if len(uids) > 1 {
+				ids = append(ids, out[i].Pack)
+			}
+			if len(uids) < len(group) && len(variants) > 1 && out[i].Variant != "" {
+				ids = append(ids, out[i].Variant)
+			}
+			out[i].Label += " [" + strings.Join(ids, ", ") + "]"
+		}
+	}
 	return out
 }
 
@@ -344,6 +449,9 @@ func (a *App) launchTracker(key string) error {
 	args := []string{"--load-pack", how.Pack}
 	if how.Variant != "" {
 		args = append(args, "--pack-variant", how.Variant)
+	}
+	if how.Version != "" { // PopTracker opens the newest one if this has been removed
+		args = append(args, "--pack-version", how.Version)
 	}
 	return a.run(exe, append(args, "--ap-host", s.server, "--ap-slot", s.name)...)
 }

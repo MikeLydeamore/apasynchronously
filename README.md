@@ -28,6 +28,17 @@ The app looks for a new version once a day when you open it. If there is one, **
 
 Some games also need an Archipelago client running beside them. **Launch game** opens both, and gives you the slot name and address to paste into the client. Kingdom Hearts and Kingdom Hearts 2 are set up for this, so for those choose the OpenKH Mod Manager as the program. Starcraft 2 only needs its client, so there is nothing to choose, and it connects by itself. For other games, fill in the client on the first launch or under **More**, then **Change game**.
 
+## Factorio
+
+Works for Factorio, [Space Age Without Space](https://github.com/silasary/Archipelago/releases?q=factorio_saws) and [Space Age](https://github.com/thejoshwolfe/Archipelago/releases). **Launch game** opens the slot's Factorio client, waits for its server, then opens Factorio already joined to it. The first time, you choose which extra mods the slot uses. To change them later, choose **More**, then **Factorio mods**.
+
+- **Your normal mods aren't touched.** The game gets a separate mods folder for each slot, kept beside the app's data. In the server's own mods folder, the app switches on what the slot needs and switches the rest off.
+- **The server is the copy set as `executable` in Archipelago's `host.yaml`.** Space Age needs the zip version from factorio.com there. You play the Steam copy unless you choose another under **More**, then **Factorio program**.
+- **Both copies must be the same version, and the one the slot was made for.** At the time of writing, that is Factorio 2.0 for Factorio and Space Age Without Space, and 2.1 for Space Age. The app checks before it starts anything.
+- **Mods aren't downloaded for you.** If a slot needs one you don't have, the app says which and where to put it.
+- **Space Age Without Space connects to the room by itself.** For the other two, the app gives you the address to paste into the client, because they can't be given one while their server is starting.
+- **One Factorio slot runs at a time.** Close its client before launching another.
+
 ## Rooms with a password
 
 Most rooms don't have one. If yours does, choose **Options**, then **Room password** on its async. It is used for Archipelago clients that **Launch game** opens beside a game, PopTracker and Autopelago. Games that start from a patch ask for it themselves.

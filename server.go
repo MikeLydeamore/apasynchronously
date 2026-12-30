@@ -48,6 +48,9 @@ type App struct {
 	rooms     map[string]*room
 	roomsMu   sync.Mutex
 	http      *http.Client
+	steam     func() string // finds steam.exe
+	rcon      string        // see factorioRCON
+	factorio  sync.Mutex    // held while starting a Factorio slot
 	cheese    string
 
 	exe      string        // this program's file
@@ -121,6 +124,12 @@ func (a *App) state() stateView {
 	patches, err := scan(a.data.Settings.OutputDir)
 	if err != nil {
 		v.ScanError = err.Error()
+	}
+	for key, p := range patches {
+		if m := a.data.Slots[p.OldKey]; m != nil && a.data.Slots[key] == nil {
+			a.data.Slots[key] = m // Factorio mods used to be known by their filename
+			delete(a.data.Slots, p.OldKey)
+		}
 	}
 	a.link(patches)
 	a.patches = patches
@@ -296,13 +305,14 @@ type action struct {
 	Game  string `json:"game"`
 	On    bool   `json:"on"`
 
-	Client     *string `json:"client"`
-	Pack       string  `json:"pack"`
-	Variant    string  `json:"variant"`
-	Version    string  `json:"version"`
-	PopTracker *string `json:"popTracker"`
-	OutputDir  string  `json:"outputDir"`
-	Launcher   string  `json:"launcher"`
+	Mods       []string `json:"mods"`
+	Client     *string  `json:"client"`
+	Pack       string   `json:"pack"`
+	Variant    string   `json:"variant"`
+	Version    string   `json:"version"`
+	PopTracker *string  `json:"popTracker"`
+	OutputDir  string   `json:"outputDir"`
+	Launcher   string   `json:"launcher"`
 }
 
 // cleanPath accepts paths pasted from Explorer's "Copy as path", which adds quotes.
@@ -364,6 +374,9 @@ func (a *App) apply(q action) error {
 		slot().Notes = q.Value
 	case "slotDone":
 		slot().Done = q.On
+	case "slotMods":
+		mods := append([]string{}, q.Mods...)
+		slot().Mods = &mods
 	case "slotMove":
 		slot().Async = q.Async
 	case "slotNew":
@@ -499,6 +512,8 @@ func (a *App) handler() http.Handler {
 				switch n := err.(type) {
 				case needApp:
 					out["needApp"] = n.game
+				case needMods:
+					out["needMods"] = n.key
 				case needSetup:
 					out["needSetup"] = n.game
 				case needServer:
@@ -522,6 +537,18 @@ func (a *App) handler() http.Handler {
 		a.mu.Unlock()
 		packs, likely := packsFor(r.URL.Query().Get("game"), listPacks(packDirs(exe)))
 		reply(w, 200, map[string]any{"packs": packs, "likely": likely})
+	})
+	mux.HandleFunc("/mods", func(w http.ResponseWriter, r *http.Request) {
+		if !a.authorised(r, r.Header.Get("X-Token")) {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		f, err := a.factorioSlot(r.URL.Query().Get("id"))
+		if err != nil {
+			reply(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, 200, map[string]any{"mods": f.choices(), "folder": f.serverMods()})
 	})
 	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
 		if !a.authorised(r, r.Header.Get("X-Token")) {

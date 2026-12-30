@@ -23,6 +23,7 @@ type Patch struct {
 	Server     string
 	Path       string
 	Modified   time.Time
+	OldKey     string // the key that earlier versions gave this file, if it was a different one
 }
 
 var (
@@ -32,6 +33,8 @@ var (
 	reSeed = regexp.MustCompile(`^AP[_+]([A-Za-z]*\d+)_P(\d+)_(.*)$`)
 	// Website slot file: AP_<room ID>_P3_InsaneCrystal, or AP_<room ID>_SP
 	reSlotFile = regexp.MustCompile(`^AP[_+]([A-Za-z0-9_-]{22})_(?:P(\d+)_(.*)|SP)$`)
+	// Factorio mod: AP-<seed>-P3-InsaneFactorio_0.6.6
+	reFactorio = regexp.MustCompile(`^AP-(.+?)-P(\d+)-(.*)_\d+\.\d+\.\d+$`)
 	// "file (1).apx" from downloading twice
 	reCopy = regexp.MustCompile(`\s*\(\d+\)$`)
 )
@@ -43,6 +46,10 @@ func parseName(file string) (mw string, player int, name string) {
 		return m[1], player, m[3]
 	}
 	if m := reSlotFile.FindStringSubmatch(stem); m != nil {
+		player, _ = strconv.Atoi(m[2])
+		return m[1], player, m[3]
+	}
+	if m := reFactorio.FindStringSubmatch(stem); m != nil {
 		player, _ = strconv.Atoi(m[2])
 		return m[1], player, m[3]
 	}
@@ -112,17 +119,21 @@ func readPatch(root, path string, mod time.Time) *Patch {
 			p.Server = *m.Server
 		}
 	}
+	if _, ok := factorioWorlds[p.Game]; ok && ext == ".zip" {
+		if m := readFactorioMod(path); m != nil {
+			p.Game = m.game(p.Game)
+		}
+	}
 	if p.Game == "" {
 		p.Game = "Unknown (" + ext + ")"
 	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		rel = path
+	}
+	p.Key = "file:" + filepath.ToSlash(rel)
 	if p.Multiworld != "" && p.Player > 0 {
-		p.Key = p.Multiworld + "/P" + strconv.Itoa(p.Player)
-	} else {
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			rel = path
-		}
-		p.Key = "file:" + filepath.ToSlash(rel)
+		p.OldKey, p.Key = p.Key, p.Multiworld+"/P"+strconv.Itoa(p.Player)
 	}
 	return p
 }

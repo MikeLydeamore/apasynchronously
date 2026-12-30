@@ -53,6 +53,8 @@ type SlotMeta struct {
 	Async string `json:"async,omitempty"` // set when the user moved the slot
 	Notes string `json:"notes,omitempty"`
 	Done  bool   `json:"done,omitempty"`
+	// Mods are the extra ones a Factorio slot is played with. nil means the user hasn't been asked.
+	Mods *[]string `json:"mods,omitempty"`
 }
 
 type ManualSlot struct {

@@ -30,6 +30,9 @@ func (a *App) launch(key string) error {
 	if err != nil {
 		return err
 	}
+	if _, ok := factorioWorlds[s.game]; ok {
+		return a.launchFactorio(key)
+	}
 	file := s.file
 	if !isPatchExt(strings.ToLower(filepath.Ext(file))) {
 		if s.game == autopelago && (target == "" || isWebLink(target)) {
@@ -166,7 +169,7 @@ func (s *slotInfo) login() string {
 func (a *App) connectText(key string) (text string, auto bool, err error) {
 	a.mu.Lock()
 	s, err := a.find(key)
-	auto = linkClients[a.data.Settings.GameClients[s.game]]
+	auto = linkClients[a.data.Settings.GameClients[s.game]] || factorioWorlds[s.game].auto
 	a.mu.Unlock()
 	if err != nil {
 		return "", false, err

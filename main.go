@@ -118,7 +118,7 @@ func main() {
 		openPatch: openPatch, openApp: openApp,
 		http: &http.Client{Timeout: 60 * time.Second}, cheese: cheeseURL, waits: wakeWaits,
 		run: func(exe string, args ...string) error { return start(filepath.Dir(exe), exe, args...) }, lastSeen: time.Now().Add(time.Minute),
-		exe: programPath(), restart: make(chan struct{}, 1)}
+		exe: programPath(), restart: make(chan struct{}, 1), steam: findSteam, rcon: factorioRCON}
 	address := "http://" + app.host + "/?t=" + app.token
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(running, []byte(address), 0o600)

@@ -311,7 +311,8 @@ func (a *App) fetchPatch(dir string, s *slotInfo) (string, error) {
 		}
 		_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Disposition"))
 		ext := strings.ToLower(filepath.Ext(filepath.Base(params["filename"])))
-		if !isPatchExt(ext) || reUnsafe.MatchString(ext[1:]) {
+		_, factorio := factorioWorlds[s.game]
+		if !isPatchExt(ext) && !(factorio && ext == ".zip") || reUnsafe.MatchString(ext[1:]) {
 			return "", errNoPatch // a mod or settings file, which the Launcher can't open
 		}
 		name := fmt.Sprintf("P%d_%s_%s%s", s.player, reUnsafe.ReplaceAllString(s.name, "_"), id, ext)
